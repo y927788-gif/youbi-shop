@@ -690,7 +690,7 @@ function newRun(resuming=false) {
   const mx = 100 + meta.hp * 12 + (meta.lv - 1) * 4;
   R = { k: 0, kills: 0, emb: 0, pw: {}, cnt: { g: 0, i: 0 }, full: null, rr: meta.rr, pulse: 6, bt: 0, cp: { x: 105, y: 203 } };   // 死了就在上一個營火復活
   P = { x: 105, y: 203, r: 6, vx: 0, vy: 0, face: 1, ang: 0, hp: mx, max: mx, atk: atkFor(), spd: spdFor(), inv: 0, atkT: 0, combo: 0, comboT: 0, hitSet: new Set(), dashT: 0, dashCD: 0, dashSet: new Set(), dx: 1, dy: 0, sk: 0, shield: 0, hurtT: 0, runD: 0 };
-  segs = {}; ents = []; shots = []; fx = []; debris = []; lock = null; cam = 0; camY = camYFor(P.y);
+  segs = {}; ents = []; shots = []; fx = []; debris = []; drops = []; lock = null; cam = 0; camY = camYFor(P.y);
   initAmb();
 }
 // 一段路：三個戰鬥區 → 守門魔王 → 營火 → 不知不覺走進下一個世界（邊界在下一段的起點）
@@ -882,6 +882,7 @@ function hurt(d) {
 }
 function dmgE(e, d, kx, ky, src) {
   if (e.hp <= 0 || e.under) return;   // 鑽在地底下打不到
+  if (e.type !== 'flyer' && !e.air) { const pv = puddleAt(e.x, e.y, 3); if (pv) splash(pv, e.x, e.y, src === 'skf' || src === 'env' ? 2 : 1.5); }
   const crit = Math.random() < (has('g1') ? .3 : .05);
   if (crit) d *= has('g1') ? 2 : 1.5;
   if (R.full === 'g') d *= 1.5;
@@ -1014,7 +1015,7 @@ function upPlayer(dt) {
   P.inv = Math.max(0, P.inv - dt); P.dashCD -= dt; P.comboT -= dt; P.shield -= dt; P.hurtT -= dt;
   if (m > .15) { P.dx = ax / m; P.dy = ay / m; }
   if (inp.dP && P.dashCD <= 0) {
-    sfx('dash',.6)||tone(420,.23,.21,'air',2800);P.dashT = .17; P.dashCD = .55 * (1 - (meta.dash || 0) * .04); P.inv = Math.max(P.inv, .22); P.dashSet = new Set();
+    sfx('dash',.6)||tone(420,.23,.21,'air',2800);P.dashT = .17; { const pv = puddleAt(P.x, P.y, 4); if (pv) splash(pv, P.x, P.y, 1.4); } P.dashCD = .55 * (1 - (meta.dash || 0) * .04); P.inv = Math.max(P.inv, .22); P.dashSet = new Set();
     P.ddx = P.dx; P.ddy = P.dy;
     for (let i = 0; i < 7; i++) fx.push({ k: 'dust', x: P.x, y: P.y, z: 0, vx: -P.ddx * rr(30, 90) + rr(-20, 20), vy: -P.ddy * rr(30, 90) + rr(-20, 20), t: 0, l: rr(.3, .5) });
   }
@@ -1926,6 +1927,8 @@ function hitEnv(cx, cy, rg, ang, arc, power, set) {   // 揮拳、技能的範�
       const a = Math.atan2(o.y - cy, o.x - cx), da = Math.abs(((a - ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da > arc && d > pr + 4) return;
       if (set) set.add(o); hitProp(o, power, a);
     });
+    for (const v of sg.puddles) { if (v.ice || (v.hitT || 0) > clock - .12) continue; const hx = cx + Math.cos(ang) * rg * .7, hy = cy + Math.sin(ang) * rg * .4;   // 拳頭打進水窪
+      if (((hx - v.x) / (v.rx + 3)) ** 2 + ((hy - v.y) / (v.ry + 2)) ** 2 < 1) { v.hitT = clock; splash(v, hx, hy, power > 1 ? 1.8 : 1.1); } }
     for (const c of sg.grass) {
       if (Math.abs(c.x - cx) > rg + 4 || c.cut > clock - 20) continue;
       const dy = c.y - cy; if (Math.abs(dy) > rg * .7) continue;
@@ -1948,7 +1951,28 @@ function envSlam(e) {   // 怪物被打飛撞到東西：東西壞掉（或晃�
     for (let i = 0; i < 5; i++) fx.push({ k: 'dust', x: e.x, y: e.y, vx: rr(-50, 50), vy: rr(-12, 8), t: 0, l: rr(.35, .6) });
   }));
 }
+/* ---------- 水窪：踩進去、打進去、衝刺過去都會濺水 ----------
+   水珠是 1～2 像素的實色點，拋物線落下；水面一圈圈漣漪；聲音是高頻濾波的水聲 */
+let drops = [];
+function puddleAt(x, y, pad = 0) {
+  for (const sg of visSegs()) for (const v of sg.puddles) if (!v.ice && ((x - v.x) / (v.rx + pad)) ** 2 + ((y - v.y) / (v.ry + pad * .5)) ** 2 < 1) return v;
+  return null;
+}
+function splash(v, x, y, pw) {
+  (v.rp || (v.rp = [])).push({ t: clock, x: x - v.x, y: y - v.y, s: pw }); if (v.rp.length > 5) v.rp.shift();
+  const n = Math.round(5 + pw * 6), pal = realmOf(x, y).pal, c1 = pal === 3 ? '#e8d9a8' : '#cfeeff';
+  for (let i = 0; i < n; i++) { const a = rr(0, 6.283), sp = rr(15, 45) * (.6 + pw * .4); drops.push({ x: x + rr(-2, 2), y: y + rr(-1, 1), z: rr(0, 2), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * .5, vz: rr(50, 95) * (.7 + pw * .3), c: i % 3 ? c1 : '#ffffff', s: i % 4 ? 1 : 2 }); }
+  if (drops.length > 160) drops.splice(0, drops.length - 160);
+  if (audio && !meta.muted && audio.state === 'running' && noiseBuffer) {   // 水聲：兩段高頻帶通雜訊，第二段是水珠落回去
+    const at = audio.currentTime;
+    for (const [dl, f, v0] of [[0, 2400, .16], [.07, 4200, .07]]) { const nn = audio.createBufferSource(), bp = audio.createBiquadFilter(), g = audio.createGain();
+      nn.buffer = noiseBuffer; bp.type = 'bandpass'; bp.frequency.value = f * rr(.85, 1.2); bp.Q.value = 2.2; const vv = v0 * (.5 + pw * .35);
+      g.gain.setValueAtTime(vv, at + dl); g.gain.exponentialRampToValueAtTime(.001, at + dl + .12 + pw * .04); nn.connect(bp).connect(g).connect(sfxBus); nn.start(at + dl, rr(0, .6)); nn.stop(at + dl + .2); }
+  }
+}
 function upDebris(dt) {
+  for (const d of drops) { d.vz -= 420 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; }
+  drops = drops.filter(d => d.z > 0);
   for (const d of debris) {
     d.t += dt; if (d.rest) continue;
     if (d.leaf) { d.vz -= 120 * dt; d.vz = Math.max(d.vz, -38); d.vx *= Math.pow(.25, dt); d.vy *= Math.pow(.25, dt); d.x += Math.sin(d.t * 5 + d.ph) * 14 * dt; }
@@ -1959,6 +1983,7 @@ function upDebris(dt) {
   }
   debris = debris.filter(d => d.t < d.l && d.x > cam - 60);
 }
+function drawDrop(d) { const x = Math.round(sx(d.x)), y = Math.round(sy(d.y) - d.z * U); ctx.fillStyle = d.c; ctx.fillRect(x, y, 1, d.s); }
 function drawDebris(d) {
   const x = sx(d.x), y = sy(d.y), zz = Math.round(d.z * U), a = Math.min(1, (d.l - d.t) / .6);
   if (x < -10 || x > CW + 10) return;
@@ -2038,9 +2063,16 @@ function hero3d() {
   if (sp > 14) return f('walk', Math.floor(P.runD / (34 / C.walk)));
   return f('idle', Math.floor(clock * 4));
 }
-function backBlade(x, y, f) {   // 沒在揮的時候，斷刃斜背在背後（用武器圖示縮小、斜放）
+function backBlade(x, y, f, n, front) {   // 沒在揮的時候武器斜背在背上：依方向決定畫在身體前或後、位置跟著這一格的頭頂高度（跑步起伏、蹲下都會跟）
   const a = AT.ic_rust; if (!a) return;
-  ctx.save(); ctx.translate(x - f * 4, y - 26); ctx.scale(-f * .62, .62); ctx.rotate(-.35);
+  const fr = AT[n], top = fr ? y - fr[3] * fr[5] : y - 44, h = fr ? fr[3] : 44, d = /(up|ur)\d*$/.test(n) ? 'b' : /dn\d*$/.test(n) ? 'f' : /dr\d*$/.test(n) ? 'df' : 's';
+  if ((d === 'b') !== !!front) return;   // 背面朝鏡頭時劍在身體前面（看得到整把），其他方向在後面
+  const cy = top + h * .42;
+  ctx.save();
+  if (d === 'b') { ctx.translate(x + f * 1, cy); ctx.scale(f * .72, .72); ctx.rotate(.62); }
+  else if (d === 'f') { ctx.translate(x + f * 6, cy - 6); ctx.scale(f * .62, .62); ctx.rotate(-.2); }
+  else if (d === 'df') { ctx.translate(x - f * 1, cy - 3); ctx.scale(-f * .62, .62); ctx.rotate(-.55); }
+  else { ctx.translate(x - f * 4, cy); ctx.scale(-f * .62, .62); ctx.rotate(-.35); }
   ctx.drawImage(IM.atlas, a[0], a[1], a[2], a[3], -a[2] / 2, -a[3] / 2, a[2], a[3]); ctx.restore();
 }
 function dizzyStars(x, y) {   // 頭上轉圈的小星星（像素）
@@ -2077,8 +2109,10 @@ function drawHero() {
   const n = heroFrame(), bob = P.hurtT > 0 ? Math.round(Math.sin(t * 60)) : 0;
   if (R && R.full) { ctx.globalCompositeOperation = 'lighter'; const c = R.full === 'g' ? '243,197,90' : '143,214,255'; for (let i = 0; i < 3; i++) { const g = ctx.createRadialGradient(x, y - 22, 0, x, y - 22, 34 + i * 6); g.addColorStop(0, 'rgba(' + c + ',' + (.1 + .04 * Math.sin(t * 4 + i)) + ')'); g.addColorStop(1, 'rgba(' + c + ',0)'); ctx.fillStyle = g; ctx.fillRect(x - 46, y - 66, 92, 92); } ctx.globalCompositeOperation = 'source-over'; }
   const is3 = n.startsWith('h3m_');
-  if (blade() && !is3 && !/_s\d|sready/.test(n)) backBlade(x + bob, y, P.face);
+  const bb = blade() && !is3 && !/_s\d|sready/.test(n);
+  if (bb) backBlade(x + bob, y, P.face, n, 0);
   spr(n, x + bob, y, !is3 && P.face < 0, VAR[0].atlas);
+  if (bb) backBlade(x + bob, y, P.face, n, 1);
   if (P.wake > .85 && P.wake <= 1.75 && meta.ch !== 'f') dizzyStars(x, y - (AT[n] ? AT[n][3] : 40) - 2);
   if (P.glowT > 0) { ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(x, y - 22, 0, x, y - 22, 40); g.addColorStop(0, 'rgba(255,214,120,' + (.5 * P.glowT) + ')'); g.addColorStop(1, 'rgba(255,214,120,0)'); ctx.fillStyle = g; ctx.fillRect(x - 40, y - 62, 80, 80); ctx.globalCompositeOperation = 'source-over'; }
   if (has('g5') && R) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#f3c55a'; for (let i = 0; i < 5; i++) { ctx.globalAlpha = .7 - i * .12; ctx.fillRect(x - P.face * (10 + i * 5), y - 18 + Math.round(Math.sin(t * 8 + i) * 3) + i, 3, 2); } ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
@@ -3003,6 +3037,8 @@ function drawPuddles(ss, t) {
     ctx.drawImage(c, x - (c.width >> 1), y - (c.height >> 1));
     if (reduce) return;
     if (p.ice) { if (Math.sin(t * 2 + p.ph) > .9) { ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - 1, 1, 1); ctx.fillRect(x - 4, y - 1, 3, 1); } return; }
+    if (p.rp) for (const r of p.rp) { const e = (clock - r.t) / (.55 + r.s * .15); if (e > 1) continue;   // 被踩、被打出來的漣漪：兩圈往外擴散
+      for (const q of [0, .35]) { const k2 = e - q; if (k2 <= 0) continue; ctx.strokeStyle = 'rgba(235,250,255,' + (.75 * (1 - k2) * (1 - k2)) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x + r.x * U, y + r.y * U, 1 + k2 * (5 + r.s * 5) * U, .6 + k2 * (2 + r.s * 2) * U, 0, 0, Math.PI * 2); ctx.stroke(); } }
     const k = ((t * .45 + p.ph) % 3) / 3;   // 漣漪
     if (k < .5) { const r = k * 2; ctx.strokeStyle = 'rgba(225,245,255,' + (.6 * (1 - r)) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x + (hash(p.ph) - .5) * p.rx, y, 2 + r * p.rx * U * .5, 1 + r * p.ry * U * .45, 0, 0, Math.PI * 2); ctx.stroke(); }
     // 映著的光閃一下
@@ -3076,6 +3112,7 @@ function renderScene(bl, ss, t) {
   shots.forEach(s => { if (s.k === 'root') list.push({ y: s.y, f: () => drawRoot(s) }); if (s.k === 'fall' && s.t < s.w) list.push({ y: s.y, f: () => { const p = s.t / s.w; spr('leaf' + ((Math.floor(s.t * 14) + s.f) & 7), sx(s.x) + Math.round(Math.sin(s.t * 9 + s.f) * 4), sy(s.y) - Math.round((1 - p) * 150) - 4, false, IM.atlas); } }); });
   fx.forEach(f => { if (f.k === 'mdie') list.push({ y: f.y, f: () => drawMdie(f) }); });
   for (const d of debris) list.push({ y: d.y - .2, f: () => drawDebris(d) });
+  for (const d of drops) list.push({ y: d.y, f: () => drawDrop(d) });
   if (P) list.push({ y: P.y + (P.skT > 0 ? 60 : .1), f: () => { drawHero(); drawSlash(); } });   // 放技能時主角畫在怪物前面，動作不被擋
   list.sort((a, b) => a.y - b.y).forEach(o => o.f());
   cloudShadows(realm(bl.a).cloud * (1 - bl.t) + realm(bl.b).cloud * bl.t, t);
@@ -3334,6 +3371,7 @@ function sfxLoad() {
   for (const k in SFXD) { SFXB[k] = []; SFXD[k].forEach((u, i) => { Promise.resolve().then(() => { const bin = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) a[j] = bin.charCodeAt(j); return a.buffer; }).then(b => new Promise((ok, no) => audio.decodeAudioData(b, ok, no))).then(buf => { SFXB[k][i] = buf; }).catch(() => {}); }); }
 }
 function footstep() {   // 主角腳步：固定用第一個取樣（不隨機換音色），左右腳音高略不同，濾掉高頻的沙沙聲，很輕
+  const pv = puddleAt(P.x, P.y); if (pv) { splash(pv, P.x, P.y, .6); P.ft = (P.ft || 0) ^ 1; return; }   // 踩到水：濺水聲取代腳步聲
   if (!audio || meta.muted || audio.state !== 'running') return;
   const b = (SFXB.step || []).filter(Boolean)[0]; if (!b) return;
   P.ft = (P.ft || 0) ^ 1; const now = audio.currentTime, src = audio.createBufferSource(), g = audio.createGain(), lp = audio.createBiquadFilter();
@@ -3496,7 +3534,7 @@ function die() {
 }
 // 回到上一個營火：生命回滿、能力保留，營火之後的戰鬥區和敵人重來
 function respawn() {
-  const cp = R.cp;traces.length=0;fx=[];debris=[];shake=stop=0;P.dashCD=P.comboT=P.shield=0;
+  const cp = R.cp;traces.length=0;fx=[];debris=[];drops=[];shake=stop=0;P.dashCD=P.comboT=P.shield=0;
   Object.values(segs).forEach(sg => { sg.ar.forEach(a => { if (a.x > cp.x - 60) { a.done = false; a.on = false; a.q = []; } }); sg.roam.forEach(r => { if (r.x > cp.x - 60) r.used = false; }); });
   ents = []; shots = []; lock = null; R.bt = 0;
   P.hp = P.max; P.x = cp.x; P.y = cp.y; P.vx = P.vy = 0; P.inv = 1.2; P.sk = 0; P.atkT = 0; P.dashT = 0; P.hurtT = 0;
@@ -4008,7 +4046,7 @@ function start(data) {
     requestAnimationFrame(t => { prev = t; requestAnimationFrame(frame); });
   }).catch(() => { $('#load').textContent = '素材載入失敗，請重新整理'; });
 }
-window.__cg = { gain: n => gainXp(n), seg: k => getSeg(k), meta: () => meta, sfxn: () => Object.fromEntries(Object.entries(SFXB).filter(([k]) => k !== "_l").map(([k, v]) => [k, v.filter(Boolean).length])), sfx: (k) => sfx(k), cloud: () => CLOUD, save: () => saveMeta(), mk: (t, x, y) => mk(t, x, y), SEG: () => SEG, introAt: t => { introT = t; introBlip = t; }, bench: () => { const t0 = performance.now(); for (let i = 0; i < 3; i++) chunk(900 + i); return (performance.now() - t0) / 3; }, st: () => ({ S, R, P, ents, cam, lock, segs }), press, pick, startGame, inp, toBoss: () => { const sg = getSeg(R.k); sg.ar.slice(0, 3).forEach(a => a.done = true); ents = []; lock = null; P.x = sg.ar[3].x + 60; cam = P.x - 100; }, warp: x => { P.x = x; cam = Math.max(0, x - W * .38); }, clear: n => { for (let k = 0; k < n; k++) { const sg = getSeg(k); sg.ar.forEach(a => a.done = true); sg.camp.used = true; } ents = []; lock = null; }, cy: () => camY, setY: y => { P.y = y; camY = camYFor(y); } };
+window.__cg = { w2s: (x, y) => w2s(x, y), gain: n => gainXp(n), seg: k => getSeg(k), meta: () => meta, sfxn: () => Object.fromEntries(Object.entries(SFXB).filter(([k]) => k !== "_l").map(([k, v]) => [k, v.filter(Boolean).length])), sfx: (k) => sfx(k), cloud: () => CLOUD, save: () => saveMeta(), mk: (t, x, y) => mk(t, x, y), SEG: () => SEG, introAt: t => { introT = t; introBlip = t; }, bench: () => { const t0 = performance.now(); for (let i = 0; i < 3; i++) chunk(900 + i); return (performance.now() - t0) / 3; }, st: () => ({ S, R, P, ents, cam, lock, segs }), press, pick, startGame, inp, toBoss: () => { const sg = getSeg(R.k); sg.ar.slice(0, 3).forEach(a => a.done = true); ents = []; lock = null; P.x = sg.ar[3].x + 60; cam = P.x - 100; }, warp: x => { P.x = x; cam = Math.max(0, x - W * .38); }, clear: n => { for (let k = 0; k < n; k++) { const sg = getSeg(k); sg.ar.forEach(a => a.done = true); sg.camp.used = true; } ents = []; lock = null; }, cy: () => camY, setY: y => { P.y = y; camY = camYFor(y); } };
 start();
 }
 </script>
