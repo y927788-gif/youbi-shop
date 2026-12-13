@@ -2284,6 +2284,15 @@ function updateSoundLabel(){
 }
 // Web Audio，所有聲部在本機即時合成。使用者手勢後才啟動。
 let audio=null,master=null,tick=0,nextBeat=0,noiseBuffer;
+// iPhone：Web Audio 預設跟著靜音開關走，而且只有 touchend／click 這類手勢才解得開。
+// 所以每次手勢都試著喚醒；用 audioSession=playback（iOS 17+）或播一段無聲 <audio>（舊版）讓靜音模式下也有聲音。
+const SILENT='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAACgAABMsAOzs7Ozs7Ozs7UVFRUVFRUVFRUWdnZ2dnZ2dnZ2d9fX19fX19fX19kpKSkpKSkpKSkqioqKioqKioqKi+vr6+vr6+vr6+1NTU1NTU1NTU1Orq6urq6urq6ur/////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQDBgAAAAAAAATL+A9CeQAAAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsRbAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';let silentEl=null;
+function audioKick(){
+  try{ if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'; }catch{}
+  try{ if(!silentEl){silentEl=new Audio(SILENT);silentEl.setAttribute('playsinline','');silentEl.loop=true;silentEl.volume=0.01;} if(silentEl.paused)silentEl.play().catch(()=>{}); }catch{}
+  if(audio){ if(audio.state!=='running')audio.resume().catch(()=>{});
+    try{const b=audio.createBuffer(1,1,22050),s=audio.createBufferSource();s.buffer=b;s.connect(audio.destination);s.start(0);}catch{} }
+}
 function soundStart(){
   if(meta.muted)return;
   try{
@@ -2323,7 +2332,7 @@ function chime(notes){notes.forEach((f,i)=>tone(f,1.45,.13,'sine',f,i*.11));}
 const SFXD = ASSETS.sfx || {}, SFXB = {}, SFXT = {};
 function sfxLoad() {
   if (!audio || SFXB._l) return; SFXB._l = 1;
-  for (const k in SFXD) { SFXB[k] = []; SFXD[k].forEach((u, i) => { fetch(u).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => audio.decodeAudioData(b, ok, no))).then(buf => { SFXB[k][i] = buf; }).catch(() => {}); }); }
+  for (const k in SFXD) { SFXB[k] = []; SFXD[k].forEach((u, i) => { Promise.resolve().then(() => { const bin = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) a[j] = bin.charCodeAt(j); return a.buffer; }).then(b => new Promise((ok, no) => audio.decodeAudioData(b, ok, no))).then(buf => { SFXB[k][i] = buf; }).catch(() => {}); }); }
 }
 function sfx(k, v = 1, rate = 1, delay = 0) {
   if (!audio || meta.muted || audio.state !== 'running') return false;
@@ -2827,7 +2836,7 @@ addEventListener('keyup', e => { const k = KM[e.code]; if (k) press(k, 0); });
 function autoPause(){clearInputs();if(S==='play')togglePause();}
 addEventListener('blur',autoPause);
 document.addEventListener('pointerdown',e=>{if(e.target.closest('button')&&!e.target.closest('#pads'))sfx('ui',.45);},true);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){autoPause();audio?.suspend().catch(()=>{});}else if(!meta.muted&&audio)audio.resume().catch(()=>{});});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){autoPause();audio?.suspend().catch(()=>{});silentEl?.pause();}else if(!meta.muted&&audio)audio.resume().catch(()=>{});});
 document.querySelectorAll('#pads .btn').forEach(b => {
   const k = b.dataset.k;
   const on = e => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); b.classList.add('on'); press(k, 1); };
@@ -2902,8 +2911,8 @@ function start(data) {
     if (!meta.seen) show('title');            // 第一次：標題 → 選主角 → 開場
     else if (meta.camp) resumeCamp();          // 之後：直接回到最後一個營火
     else startGame(false);
-    const unlock = () => { soundStart(); removeEventListener('pointerdown', unlock); removeEventListener('keydown', unlock); };
-    addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
+    const unlock = () => { if (meta.muted) return; soundStart(); audioKick(); };   // 每次手勢都試（iOS 中途被打斷會再暫停）
+    ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, unlock, { capture: true, passive: true }));
     requestAnimationFrame(t => { prev = t; requestAnimationFrame(frame); });
   }).catch(() => { $('#load').textContent = '素材載入失敗，請重新整理'; });
 }
