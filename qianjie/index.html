@@ -433,7 +433,7 @@ button:disabled:active{animation:no .3s cubic-bezier(.2,.8,.2,1)}
 <div class="panel" id="dead" hidden>
   <div class="box">
     <h2>倒下了</h2>
-    <div class="stats"><div><span class="mu">距離</span><b id="dDist">0 m</b></div><div><span class="mu">到第</span><b id="dSeg">1 段</b></div><div><span class="mu">擊倒</span><b id="dKill">0</b></div><div><span class="mu">掉了光點</span><b id="dEmb">0</b></div></div>
+    <div class="stats"><div><span class="mu">距離</span><b id="dDist">0 m</b></div><div><span class="mu">到第</span><b id="dSeg">1 段</b></div><div><span class="mu">擊倒</span><b id="dKill">0</b></div><div><span class="mu">帶回光點</span><b id="dEmb">0</b></div></div>
     <p class="mu" id="dBest"></p>
     <div class="row"><button class="go" id="again">回到上一個營火</button><button class="go o" id="toTitle">重新啟程</button></div>
   </div>
@@ -1644,7 +1644,7 @@ function upPlay(dt) {
     sg.roam.forEach(r => { if (!r.used && cam + W > r.x && !(lock && lock.boss)) { r.used = true; const ty = WTYPES[sg.k % 6]; mk(ty[0], r.x + 20); if (ty[1]) mk(ty[1], r.x + 60); } });
     const c = sg.camp;
     if (!c.used && sg.ar[3].done && P.x > c.x - 18) { c.used=true;P.hp=P.max;
-      P.auto={x:c.x+30,y:c.y+14};R.cp={x:c.x+30,y:c.y+14};P.dashT=P.atkT=0;   // 不瞬移：自己跑到營火旁
+      P.auto={x:c.x+30,y:c.y+14};R.cp={x:c.x+30,y:c.y+14};R.fire=1;P.dashT=P.atkT=0;   // 不瞬移：自己跑到營火旁
       meta.emb+=Math.round((R.emb+fx.filter(f=>f.k==='mote').length)*(1+(meta.gain||0)*.06));R.emb=0;
       meta.fires=Math.max(meta.fires||0,sg.k+1);ents=[];shots=[];clearInputs();
       ring(c.x,c.y,'#ffd27a',60);chime([392,494,587,784]);   // 營火：休息回滿、存檔（祝福／修煉／旅人選單先不做）
@@ -3055,6 +3055,7 @@ function veil(){   // 進遊戲：從全黑用菱形格掃開
    收合 → 全蓋住時跑 mid（換場景的重活都藏在這裡，至少停兩幀才打開，卡頓看不到）→ 打開 → end
    畫在 1/3 解析度的畫布再放大，邊緣是像素格；自己的 rAF，跟遊戲暫停無關，跟螢幕更新率走 */
 const TRC=$('#trc'),TRG=TRC.getContext('2d'),TRS=3;let TR=null;
+const trBusy=()=>TR&&TR.ph<2;   // 正在收合或全黑時不接新的轉場；打開中可以直接接下一個
 function trans(o){
   if(reduce){o.mid&&o.mid();o.end&&o.end();return;}
   if(TR&&!TR.md){TR.md=1;TR.mid&&TR.mid();}
@@ -3330,21 +3331,25 @@ function openCamp(arrive){   // 營火：休息回滿、存檔；修煉（生命
   if(S!=='play')return;S='station';clearInputs();P.hp=P.max;P.vx=P.vy=0;R.pending=false;storeCamp(false);if(!arrive)chime([392,587,784]);
   P.auto=null;const k=R.k%6,[x,y]=w2s(P.x-14,P.y-12);focusOn(P.x-15,P.y,1.34,.8);
   trans({k:'iris',x,y,tin:.46,hold:.05,tout:.5,mid(){   // 光圈往營火收起來，蓋住時才建營火介面
-    if(S!=='station')return;$('#fireTitle').textContent='營火・'+realm(k).n;renderCampSide();renderWeps();show('station');requestAnimationFrame(()=>campTab(skOn()&&!meta.skTab?'sk':'up'));campLoop();
+    if(S!=='station')return;campUI(k);
   }});
 }
+function campUI(k){$('#fireTitle').textContent='營火・'+realm(k).n;renderCampSide();renderWeps();show('station');requestAnimationFrame(()=>campTab(skOn()&&!meta.skTab?'sk':'up'));campLoop();}
 function leaveCamp(){
-  if(S!=='station'||TR)return;const st=$('#station');st.classList.add('leaving');sfx('dash',.35,1.4);
+  if(S!=='station'||trBusy())return;const st=$('#station');st.classList.add('leaving');sfx('dash',.35,1.4);
   const [x,y]=w2s(P.x,P.y-18);
   trans({k:'iris',x,y,tin:.3,hold:.04,tout:.62,mid(){st.classList.remove('leaving');st.hidden=true;S='play';show(null);for(let i=0;i<12;i++)fx.push({k:'dust',x:P.x,y:P.y,vx:rr(-90,90),vy:rr(-24,10),t:0,l:rr(.35,.6)});ring(P.x,P.y,'#ffd27a',40);},
     end(){if(S==='play')banner('下一站・'+realm(R.k+1).n);}});
 }
 function die() {
-  S = 'dead';clearInputs();fx=fx.filter(f=>f.k!=='mote');chime([330,294,196]);
-  const dist = Math.floor(P.x / 16), lost = R.emb, nb = dist > meta.best;
-  if (nb) meta.best = dist; R.emb = 0; saveMeta();
+  S = 'dead';clearInputs();
+  // 倒下不掉東西：身上和地上還沒吸到的光點全部帶回（算加成），經驗、等級、能力本來就存在 meta
+  const got = Math.round((R.emb + fx.filter(f => f.k === 'mote').length) * (1 + (meta.gain || 0) * .06));
+  fx=fx.filter(f=>f.k!=='mote');chime([330,294,196]);
+  const dist = Math.floor(P.x / 16), lost = got, nb = dist > meta.best;
+  if (nb) meta.best = dist; meta.emb += got; R.emb = 0; saveMeta();
   $('#dDist').textContent = dist + ' m'; $('#dSeg').textContent = (R.k + 1) + ' 段'; $('#dKill').textContent = R.kills; $('#dEmb').textContent = lost;
-  $('#dBest').textContent = (nb ? '新紀錄！' : '最遠紀錄 ' + meta.best + ' m') + '　能力都還在。';
+  $('#dBest').textContent = (nb ? '新紀錄！' : '最遠紀錄 ' + meta.best + ' m') + '　光點、經驗、能力全部保留。';
   setTimeout(()=>{if(S!=='dead')return;const [x,y]=w2s(P.x,P.y-16);trans({k:'iris',x,y,tin:.55,hold:.08,tout:.45,col:'#120406',edge:'#ff6a52',mid(){if(S==='dead')show('dead')}});},420);
 }
 // 回到上一個營火：生命回滿、能力保留，營火之後的戰鬥區和敵人重來
@@ -3807,10 +3812,10 @@ let stickId=null;
 $('#sound').onclick=$('#audio').onclick=toggleSound;
 $('#guide').onclick=openBook;
 $('#keep').onclick=()=>show(P?'paused':'title');$('#closeBook').onclick=()=>show(P&&S==='paused'?'paused':'title');
-$('#fresh').onclick=()=>{if(TR)return;trans({k:'shard',tin:.4,hold:.05,tout:.7,top:1,mid(){meta.camp=null;saveMeta();startGame(false);}});};
+$('#fresh').onclick=()=>{if(trBusy())return;trans({k:'shard',tin:.4,hold:.05,tout:.7,top:1,mid(){meta.camp=null;saveMeta();startGame(false);}});};
 $('#start').onclick=()=>{soundStart();$('#pick').dataset.step='g';show('pick');meta.ch=meta.ch||'m';$('#pname').value=meta.name||(meta.ch==='f'?'小悠':'阿哲');drawChs();tone(660,.1,.05,'square');};
 $('#skip').onclick=endIntro;
-$('#again').onclick = () => { if (TR) return; trans({ k: 'shard', tin: .4, hold: .05, tout: .6, top: 1, mid: respawn }); };   // 回營火：菱形格掃過，蓋住時才搬位置
+$('#again').onclick = () => { if (trBusy()) return; trans({ k: 'shard', tin: .4, hold: .05, tout: .6, top: 1, mid() { respawn(); if (R.fire) { S = 'station'; P.vx = P.vy = 0; storeCamp(false); campUI(R.k % 6); } } }); };   // 回營火：菱形格掃過，直接打開營火介面，帶回的光點馬上能拿去修煉   // 回營火：菱形格掃過，蓋住時才搬位置
 $('#toTitle').onclick=()=>show('restart');
 $('#campGo').onclick=leaveCamp;
 $('#weps').onclick=e=>{const b=e.target.closest('button[data-w]');if(!b)return;eqSel=b.dataset.w;tone(900,.04,.04,'square');renderWeps();};
