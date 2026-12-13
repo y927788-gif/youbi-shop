@@ -381,8 +381,8 @@ const ET = {
   maple: { r: 7, hp: 24, spd: 46, dmg: 10, c: '#d8542a' },    // 第 2 世界：楓葉精（飄在遠處丟楓葉鏢）
   sbun: { r: 7, hp: 30, spd: 44, dmg: 11, c: '#e8eef8' },     // 第 3 世界：雪球兔（跳著走、拋雪球、跳開）
   fpup: { r: 8, hp: 38, spd: 54, dmg: 12, c: '#9fb4d8' },     // 第 3 世界：霜狼崽（噴冰霜吐息）
-  smole: { r: 8, hp: 36, spd: 64, dmg: 13, c: '#8a6248' },    // 第 4 世界：沙地鼴鼠（鑽地、從腳下冒出來抓）
-  scarab: { r: 8, hp: 40, spd: 40, dmg: 13, c: '#c89a3a' },   // 第 4 世界：聖甲蟲（展翅懸停、直線俯衝）
+  smole: { r: 8, hp: 36, spd: 60, dmg: 11, c: '#8a6248' },    // 第 4 世界：沙地鼴鼠（鑽地、從腳下冒出來抓）
+  scarab: { r: 8, hp: 40, spd: 40, dmg: 12, c: '#c89a3a' },   // 第 4 世界：聖甲蟲（展翅懸停、直線俯衝）
   csheep: { r: 8, hp: 42, spd: 40, dmg: 14, c: '#e6ecff' },   // 第 5 世界：雲朵羊（飄到頭上、影子跟著你、整隻砸下來）
   sparrow: { r: 7, hp: 32, spd: 70, dmg: 12, c: '#8f9ad8' },  // 第 5 世界：風雀（弧線俯衝掠過、回頭甩風刃）
   smoth: { r: 7, hp: 36, spd: 52, dmg: 13, c: '#b49cf0' },    // 第 6 世界：星光蛾（衝過去沿路灑星塵地雷）
@@ -712,7 +712,7 @@ function gainXp(n) {
 function hurt(d) {
   if (P.inv > 0 || S !== 'play') return;
   if (has('i2') && P.shield <= 0) { P.shield = 8; P.inv = .5; ring(P.x, P.y, '#8fd6ff', 26); return; }
-  d*=Math.pow(.95,meta.def||0);sfx('hurt',.85)||tone(144,.29,.32,'triangle',34);R.chain=0;R.chainT=0;$('#hpT').dataset.t=clock;P.hp -= d; P.inv = .8; P.hurtT = .28; shake = Math.max(shake, .28); stop = .06;
+  d*=Math.pow(.95,meta.def||0);if(window.__hlog)window.__hlog.push([Math.round(d),ents.map(e=>e.type+':'+e.st).join(','),shots.filter(x=>x.k!=='bolt'||1).length]);sfx('hurt',.85)||tone(144,.29,.32,'triangle',34);R.chain=0;R.chainT=0;$('#hpT').dataset.t=clock;P.hp -= d; P.inv = .8; P.hurtT = .28; shake = Math.max(shake, .28); stop = .06;
   for (let i = 0; i < 6; i++) fx.push({ k: 'spk', x: P.x, y: P.y, z: 12, vx: rr(-110, 110), vy: rr(-60, 60), t: 0, l: .3, c: '#ffffff' });
   if (P.hp <= 0) { P.hp = 0; die(); }
 }
@@ -1076,7 +1076,7 @@ function upMole(e, dt, d, ux, uy, T, sl, steer) {
   } else if (e.st === 'popW') {
     e.vx *= .7; e.vy *= .7; const k = 1 - e.t / .55; e.af = k < .35 ? 'a0' : k < .7 ? 'a1' : 'a2';
     if (Math.random() < .6) sandPop(e.x, e.y, 1, 30);
-    if (e.t <= 0) { e.st = 'pop'; e.t = .5; e.under = 0; e.sw = 0; cry(e, .6); sandPop(e.x, e.y, 14, 80); ring(e.x, e.y, '#ffe6b0', 20); shake = Math.max(shake, .08); if (Math.hypot(P.x - e.x, (P.y - e.y) * 1.4) < 15 + P.r) hurt(e.dmg); }
+    if (e.t <= 0) { e.st = 'pop'; e.t = .5; e.under = 0; e.sw = 0; cry(e, .6); sandPop(e.x, e.y, 14, 80); ring(e.x, e.y, '#ffe6b0', 20); shake = Math.max(shake, .08); if (Math.hypot(P.x - e.x, (P.y - e.y) * 1.4) < 11 + P.r) hurt(e.dmg * .6); }
   } else if (e.st === 'pop') {
     const k = 1 - e.t / .5; e.af = k < .2 ? 'a3' : k < .45 ? 'a4' : k < .75 ? 'a5' : 'a6';
     if (k >= .45 && !e.sw) { e.sw = 1; sfx('swingF', .3, 1.2); fx.push({ k: 'vfx', n: 'sl', x: e.x + (Math.sign(P.x - e.x) || -1) * 10, y: e.y, z: 12, t: 0, l: .16, s: .7, add: 1, fl: P.x < e.x }); if (Math.hypot(P.x - e.x, (P.y - e.y) * 1.4) < 22 + P.r) hurt(e.dmg * .8); }
@@ -1251,9 +1251,9 @@ function upBoss(e, dt, ux, uy, d) {
   }
   else if (e.st === 'spinW') {   // 陶罐老龜：頭手縮進殼裡 → 整個殼高速旋轉亂撞（撞牆反彈）→ 探頭出來暈（空檔）
     e.vx *= .8; e.vy *= .8; const k = 1 - e.t / (e.T0 || .78); e.af = k < .45 ? 'a0' : 'a1';
-    if (e.t <= 0) { e.st = 'spin'; e.t = ph2 ? 2.8 : 2.2; e.hcd = 0; const a = Math.atan2(P.y - e.y, P.x - e.x), sp = ph2 ? 230 : 200; e.vx = Math.cos(a) * sp; e.vy = Math.sin(a) * sp; sfx('dash', .5, .6); }
+    if (e.t <= 0) { e.st = 'spin'; e.t = ph2 ? 2.3 : 1.8; e.hcd = 0; const a = Math.atan2(P.y - e.y, P.x - e.x), sp = ph2 ? 200 : 170; e.vx = Math.cos(a) * sp; e.vy = Math.sin(a) * sp; sfx('dash', .5, .6); }
   } else if (e.st === 'spin') {
-    e.hcd -= dt; if (e.hcd <= 0 && d < e.r + P.r) { e.hcd = .6; hurt(e.dmg * .85); }
+    e.hcd -= dt; if (e.hcd <= 0 && d < e.r + P.r) { e.hcd = .9; hurt(e.dmg * .7); }
     if (Math.random() < .7) sandPop(e.x - e.vx * .05, e.y, 1, 40);
     const nx = e.x + e.vx * dt, ny = e.y + e.vy * dt;
     if (nx <= lock.x + 26 || nx >= lock.x + Math.min(W - 24, 450)) { e.vx *= -1; shake = Math.max(shake, .12); sandPop(e.x, e.y, 6, 70); sfx('slam', .4, 1.4); }
@@ -1268,9 +1268,9 @@ function upBoss(e, dt, ux, uy, d) {
     if (e.t <= 0) {
       e.st = 'sand'; e.t = .9; sfx('slam', .55, 1.1); shake = Math.max(shake, .15);
       for (let i = 0; i < 16; i++) fx.push({ k: 'deb', x: e.x + 6 + rr(-6, 6), y: e.y, z: 44, vx: rr(-40, 40), vy: rr(-20, 20), vz: rr(150, 260), l: rr(.5, .9), t: 0, c: ['#e8c98a', '#c9a060', '#f4e2b0'][i % 3], s: rr(2, 3) });
-      const n = ph2 ? 8 : 5, pal = ['#5a3a1a', '#d8b070', '#f4e2b0'];
-      lob(e.x, e.y, P.x + P.vx * .5, P.y + P.vy * .5, .95, 6, 16, e.dmg * .8, 70); shots[shots.length - 1].pal = pal;
-      for (let i = 0; i < n; i++) { const a = rr(0, Math.PI * 2), r = rr(30, 90); lob(e.x, e.y, P.x + Math.cos(a) * r, P.y + Math.sin(a) * r * .6, rr(.85, 1.2), 4, 12, e.dmg * .6, 64); shots[shots.length - 1].pal = pal; }
+      const n = ph2 ? 6 : 4, pal = ['#5a3a1a', '#d8b070', '#f4e2b0'];
+      lob(e.x, e.y, P.x + P.vx * .5, P.y + P.vy * .5, 1.05, 6, 15, e.dmg * .65, 70); shots[shots.length - 1].pal = pal;
+      for (let i = 0; i < n; i++) { const a = rr(0, Math.PI * 2), r = rr(30, 90); lob(e.x, e.y, P.x + Math.cos(a) * r, P.y + Math.sin(a) * r * .6, rr(.95, 1.3), 4, 11, e.dmg * .45, 64); shots[shots.length - 1].pal = pal; }
     }
   } else if (e.st === 'sand') {
     const k = 1 - e.t / .9; e.af = k < .3 ? 'a9' : k < .65 ? 'a10' : 'a11'; e.vx *= .8; e.vy *= .8;
