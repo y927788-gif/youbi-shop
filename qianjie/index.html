@@ -142,7 +142,20 @@ svg.px{shape-rendering:crispEdges}
 .rar{justify-self:start;font-size:10px;padding:0 6px;color:#fff;background:#8a7a62;letter-spacing:.2em}.rar.r1{background:#4f8a3a}
 .eqd dl{display:grid;grid-template-columns:auto 1fr;gap:0 8px;margin:2px 0;font-size:12px}.eqd dt{color:#8a5a2e}.eqd dd{margin:0;color:#3a2410}
 .eqd p{margin:0;font-size:11px;line-height:1.35;color:#6b4a2e;font-style:italic}.eqd .go{justify-self:start;min-height:30px;padding:0 14px}
-.weps{display:flex;gap:6px;margin-top:6px}
+.weps{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+/* 裝備欄：六格（武器、頭、身、腳、護符、戒指），空格顯示淡淡的剪影 */
+.eqw{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start}
+.eql{display:grid;gap:6px;width:max-content}
+.eql .weps{margin-top:0;padding-top:6px;border-top:2px dashed #c9a46a;max-width:156px}
+.gslots{display:grid;grid-template-columns:repeat(3,46px);gap:6px;margin:2px 0 0}
+.gs{position:relative;width:46px;height:52px;padding:0;border:6px solid transparent;border-image:var(--f-card) 4 fill/6px;background:none;display:grid;place-items:center;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.gs canvas{width:28px;height:28px;image-rendering:pixelated;margin-top:-6px}
+.gs.em canvas{opacity:.22;filter:grayscale(1)}
+.gs i{position:absolute;bottom:-2px;left:0;right:0;text-align:center;font:8px var(--px);font-style:normal;color:#7a4a1c}
+.gs.sel{border-image:var(--f-gold) 4 fill/6px;transform:translateY(-3px)}
+.gs.pop{animation:gsPop .42s cubic-bezier(.2,.8,.2,1)}
+@keyframes gsPop{0%{transform:scale(.8)}55%{transform:scale(1.14) translateY(-3px)}100%{transform:translateY(-3px)}}
+.wp.none canvas{opacity:.3}
 .wp{width:48px;height:48px;padding:0;border:6px solid transparent;border-image:var(--f-card) 4 fill/6px;background:none;display:grid;place-items:center;position:relative}
 .wp canvas{width:32px;height:32px;image-rendering:pixelated}.wp.sel{border-image:var(--f-gold) 4 fill/6px}
 .wp .lk{position:absolute;inset:0;display:grid;place-items:end center;font:8px var(--px);color:#b5721f;padding-bottom:1px;background:linear-gradient(#0000 60%,#fff3c4cc)}
@@ -429,9 +442,9 @@ button:disabled:active{animation:no .3s cubic-bezier(.2,.8,.2,1)}
       <section class="cpg" data-t="up"><div class="ups" id="ups"></div><div class="cst" id="cst"></div></section>
       <section class="cpg" data-t="sk" hidden><div class="skl" id="skl"></div></section>
       <section class="cpg eq" data-t="eq" hidden>
-        <div class="eqc"><div class="slot"><canvas id="eqHero" width="44" height="52"></canvas><canvas id="eqIc" width="32" height="32"></canvas><i>武器</i></div>
-          <div class="eqd"><b id="eqN"></b><span class="rar" id="eqR"></span><dl id="eqS"></dl><p id="eqD"></p><button class="go" id="eqBtn"></button></div></div>
-        <div class="weps" id="weps"></div></section>
+        <div class="eqw"><div class="eql"><div class="gslots" id="gslots" role="tablist" aria-label="裝備欄位"></div><div class="weps" id="weps"></div></div>
+        <div class="eqc"><div class="slot"><canvas id="eqHero" width="44" height="52"></canvas><canvas id="eqIc" width="32" height="32"></canvas><i id="eqSl">武器</i></div>
+          <div class="eqd"><b id="eqN"></b><span class="rar" id="eqR"></span><dl id="eqS"></dl><p id="eqD"></p><button class="go" id="eqBtn"></button></div></div></div></section>
     </main>
   </div>
 </div>
@@ -687,7 +700,7 @@ function shadow(x, y, rw, rh, a) { ctx.fillStyle = 'rgba(16,22,8,' + (a || .28) 
 function newRun(resuming=false) {
   traces.length=0;
   if(!resuming){meta.runs++;saveMeta();}stop=shake=0;
-  const mx = 100 + meta.hp * 12 + (meta.lv - 1) * 4;
+  const mx = 100 + meta.hp * 12 + (meta.lv - 1) * 4 + gearFx('hp');
   R = { k: 0, kills: 0, emb: 0, pw: {}, cnt: { g: 0, i: 0 }, full: null, rr: meta.rr, pulse: 6, bt: 0, cp: { x: 105, y: 203 } };   // 死了就在上一個營火復活
   P = { x: 105, y: 203, r: 6, vx: 0, vy: 0, face: 1, ang: 0, hp: mx, max: mx, atk: atkFor(), spd: spdFor(), inv: 0, atkT: 0, combo: 0, comboT: 0, hitSet: new Set(), dashT: 0, dashCD: 0, dashSet: new Set(), dx: 1, dy: 0, sk: 0, shield: 0, hurtT: 0, runD: 0 };
   segs = {}; ents = []; shots = []; fx = []; debris = []; drops = []; lock = null; cam = 0; camY = camYFor(P.y);
@@ -860,7 +873,7 @@ function rollCards() {
 }
 
 /* ---------- 成長：等級與經驗（永久，跨旅程累積） ---------- */
-const spdFor = () => 128 * (1 + (meta.spd || 0) * .03);   // 1.8.6：基礎移動 96 → 128
+const spdFor = () => 128 * (1 + (meta.spd || 0) * .03) * (1 + gearFx('spd'));   // 1.8.6：基礎移動 96 → 128
 const atkFor = () => 10 * (1 + (meta.atk || 0) * .06 + ((meta.lv || 1) - 1) * .02);
 const xpNeed = lv => Math.round(24 + lv * 14 + lv * lv * 1.5);
 function gainXp(n) {
@@ -876,14 +889,14 @@ function gainXp(n) {
 function hurt(d) {
   if (P.inv > 0 || S !== 'play') return;
   if (has('i2') && P.shield <= 0) { P.shield = 8; P.inv = .5; ring(P.x, P.y, '#8fd6ff', 26); return; }
-  d*=Math.pow(.95,meta.def||0);if(window.__hlog)window.__hlog.push([Math.round(d),ents.map(e=>e.type+':'+e.st).join(','),shots.filter(x=>x.k!=='bolt'||1).length]);sfx('hurt',.85)||tone(144,.29,.32,'triangle',34);R.chain=0;R.chainT=0;$('#hpT').dataset.t=clock;P.hp -= d; P.inv = .8; P.hurtT = .28; shake = Math.max(shake, .28); stop = .06;
+  d*=Math.pow(.95,meta.def||0)*(1-gearFx('def'));if(window.__hlog)window.__hlog.push([Math.round(d),ents.map(e=>e.type+':'+e.st).join(','),shots.filter(x=>x.k!=='bolt'||1).length]);sfx('hurt',.85)||tone(144,.29,.32,'triangle',34);R.chain=0;R.chainT=0;$('#hpT').dataset.t=clock;P.hp -= d; P.inv = .8; P.hurtT = .28; shake = Math.max(shake, .28); stop = .06;
   for (let i = 0; i < 6; i++) fx.push({ k: 'spk', x: P.x, y: P.y, z: 12, vx: rr(-110, 110), vy: rr(-60, 60), t: 0, l: .3, c: '#ffffff' });
   if (P.hp <= 0) { P.hp = 0; die(); }
 }
 function dmgE(e, d, kx, ky, src) {
   if (e.hp <= 0 || e.under) return;   // 鑽在地底下打不到
   if (e.type !== 'flyer' && !e.air) { const pv = puddleAt(e.x, e.y, 3); if (pv) splash(pv, e.x, e.y, src === 'skf' || src === 'env' ? 2 : 1.5); }
-  const crit = Math.random() < (has('g1') ? .3 : .05);
+  const crit = Math.random() < (has('g1') ? .3 : .05) + gearFx('crit');
   if (crit) d *= has('g1') ? 2 : 1.5;
   if (R.full === 'g') d *= 1.5;
   const w = (src === 'atk' ? (P.combo === 2 ? 1.7 : 1) : src === 'dash' ? 1.25 : src === 'skill' ? 1.9 : src === 'skf' ? 1.15 : 1) * (crit ? 1.45 : 1), a = Math.atan2(ky, kx);
@@ -1015,7 +1028,7 @@ function upPlayer(dt) {
   P.inv = Math.max(0, P.inv - dt); P.dashCD -= dt; P.comboT -= dt; P.shield -= dt; P.hurtT -= dt;
   if (m > .15) { P.dx = ax / m; P.dy = ay / m; }
   if (inp.dP && P.dashCD <= 0) {
-    sfx('dash',.6)||tone(420,.23,.21,'air',2800);P.dashT = .17; { const pv = puddleAt(P.x, P.y, 4); if (pv) splash(pv, P.x, P.y, 1.4); } P.dashCD = .55 * (1 - (meta.dash || 0) * .04); P.inv = Math.max(P.inv, .22); P.dashSet = new Set();
+    sfx('dash',.6)||tone(420,.23,.21,'air',2800);P.dashT = .17; { const pv = puddleAt(P.x, P.y, 4); if (pv) splash(pv, P.x, P.y, 1.4); } P.dashCD = .55 * (1 - (meta.dash || 0) * .04) * (1 - gearFx('dcd')); P.inv = Math.max(P.inv, .22); P.dashSet = new Set();
     P.ddx = P.dx; P.ddy = P.dy;
     for (let i = 0; i < 7; i++) fx.push({ k: 'dust', x: P.x, y: P.y, z: 0, vx: -P.ddx * rr(30, 90) + rr(-20, 20), vy: -P.ddy * rr(30, 90) + rr(-20, 20), t: 0, l: rr(.3, .5) });
   }
@@ -1663,7 +1676,7 @@ function upPlay(dt) {
     const c = sg.camp;
     if (!c.used && sg.ar[3].done && P.x > c.x - 18) { c.used=true;P.hp=P.max;
       P.auto={x:c.x+30,y:c.y+14};R.cp={x:c.x+30,y:c.y+14};R.fire=1;P.dashT=P.atkT=0;   // 不瞬移：自己跑到營火旁
-      meta.emb+=Math.round((R.emb+fx.filter(f=>f.k==='mote').length)*(1+(meta.gain||0)*.06));R.emb=0;
+      meta.emb+=Math.round((R.emb+fx.filter(f=>f.k==='mote').length)*(1+(meta.gain||0)*.06+gearFx('gain')));R.emb=0;
       meta.fires=Math.max(meta.fires||0,sg.k+1);ents=[];shots=[];clearInputs();
       ring(c.x,c.y,'#ffd27a',60);chime([392,494,587,784]);   // 營火：休息回滿、存檔（祝福／修煉／旅人選單先不做）
       storeCamp(false);P.glowT=1;setTimeout(()=>openCamp(true),520);
@@ -3435,18 +3448,25 @@ function pick(i) {
   const p = stationCards[i]; if (!p) return;
   if(S!=='station'||!R.pending)return;applyPow(p);R.pending=false;storeCamp(false);chime([440,660,880]);campTab('up');
 }
-let eqSel=null;
-function renderWeps(){   // 裝備：左邊大格子顯示目前選的武器（人物拿著的樣子＋圖示＋數值＋說明），下面一排武器格子
-  meta.weps=meta.weps||{fist:1};if(!eqSel)eqSel=meta.wep||'fist';
-  $('#weps').innerHTML=WEPS.map(w=>{const own=!!meta.weps[w.id],on=(meta.wep||'fist')===w.id;
-    return '<button class="wp'+(eqSel===w.id?' sel':'')+'" data-w="'+w.id+'" aria-label="'+w.n+'"><canvas width="32" height="32" data-ic="'+w.ic+'"></canvas>'+(on?'<i class="eqm">E</i>':'')+(own?'':'<span class="lk gem">'+w.c+'</span>')+'</button>';}).join('');
+let eqSel=null,eqSlot='wep';
+function gearMeta(){meta.weps=meta.weps||{fist:1};meta.gear=meta.gear||{own:{},eq:{}};return meta.gear;}
+function slotItem(sl){const G=gearMeta();if(sl==='wep')return WEPS.find(w=>w.id===(meta.wep||'fist'));return GEAR.find(x=>x.id===G.eq[sl])||null;}
+function renderWeps(){   // 裝備：上面六個欄位；中間是選中的東西（人物＋圖示＋數值＋說明＋按鈕）；下面是這個欄位能換的東西
+  const G=gearMeta();
+  $('#gslots').innerHTML=SLOTS.map(([k,n,ic])=>{const it=slotItem(k);return '<button class="gs'+(it?'':' em')+(eqSlot===k?' sel':'')+'" data-s="'+k+'" role="tab" aria-label="'+n+'"><canvas width="32" height="32" data-ic="'+(it?it.ic:ic)+'"></canvas><i>'+n+'</i></button>';}).join('');
+  document.querySelectorAll('#gslots canvas').forEach(c=>wepIcon(c.getContext('2d'),c.dataset.ic));
+  const list=eqSlot==='wep'?WEPS:GEAR.filter(x=>x.slot===eqSlot);
+  if(!eqSel||!list.some(x=>x.id===eqSel)){const cur=slotItem(eqSlot);eqSel=cur?cur.id:list[0].id;}
+  const owns=x=>eqSlot==='wep'?!!meta.weps[x.id]:!!G.own[x.id],isOn=x=>eqSlot==='wep'?(meta.wep||'fist')===x.id:G.eq[eqSlot]===x.id;
+  $('#weps').innerHTML=list.map(w=>'<button class="wp'+(eqSel===w.id?' sel':'')+'" data-w="'+w.id+'" aria-label="'+w.n+'"><canvas width="32" height="32" data-ic="'+w.ic+'"></canvas>'+(isOn(w)?'<i class="eqm">E</i>':'')+(owns(w)?'':'<span class="lk gem">'+w.c+'</span>')+'</button>').join('');
   document.querySelectorAll('#weps canvas').forEach(c=>wepIcon(c.getContext('2d'),c.dataset.ic));
-  const w=WEPS.find(x=>x.id===eqSel),own=!!meta.weps[w.id],on=(meta.wep||'fist')===w.id;
+  const w=list.find(x=>x.id===eqSel),own=owns(w),on=isOn(w);
+  $('#eqSl').textContent=SLOTS.find(x=>x[0]===eqSlot)[1];
   $('#eqN').textContent=w.n;$('#eqR').textContent=w.r;$('#eqR').className='rar'+(w.c?' r1':'');
   $('#eqS').innerHTML=w.st.map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('');$('#eqD').textContent=w.d;
-  const bt=$('#eqBtn');bt.disabled=on||(!own&&meta.emb<w.c);bt.innerHTML=on?'裝備中':own?'裝備':'購買 <i class="gem">'+w.c+'</i>';
+  const bt=$('#eqBtn'),canOff=on&&eqSlot!=='wep';bt.disabled=(on&&!canOff)||(!own&&meta.emb<w.c);bt.innerHTML=on?(canOff?'卸下':'裝備中'):own?'裝備':'購買 <i class="gem">'+w.c+'</i>';
   wepIcon($('#eqIc').getContext('2d'),w.ic);
-  const g=$('#eqHero').getContext('2d'),f=AT[hn(w.id==='rust'?'hero_sready0':'hero_guard0')];g.clearRect(0,0,44,52);g.imageSmoothingEnabled=false;if(f)g.drawImage(IM.atlas,f[0],f[1],f[2],f[3],Math.round(22-f[2]*f[4]),52-f[3],f[2],f[3]);
+  const g=$('#eqHero').getContext('2d'),f=AT[hn(blade()?'hero_sready0':'hero_guard0')];g.clearRect(0,0,44,52);g.imageSmoothingEnabled=false;if(f)g.drawImage(IM.atlas,f[0],f[1],f[2],f[3],Math.round(22-f[2]*f[4]),52-f[3],f[2],f[3]);
   $('#embN').textContent=meta.emb;
 }
 function wepIcon(g,id){ const f=AT[id]; g.clearRect(0,0,32,32); g.imageSmoothingEnabled=false; if(f) g.drawImage(IM.atlas,f[0],f[1],f[2],f[3],Math.round(16-f[2]/2),Math.round(16-f[3]/2),f[2],f[3]); }
@@ -3463,7 +3483,7 @@ function renderUps(flash) {
       + '<p>' + (mx ? '已修煉到頂' : UPF[u.k](l)) + '</p><button class="ub" data-u="' + u.k + '"' + (mx ? ' disabled' : '') + (meta.emb < c ? ' data-poor="1"' : '') + '>' + (mx ? 'MAX' : '<i class="gemi"></i>' + c) + '</button></div>'; }).join('');
   setEmb(); renderStats();
 }
-function renderStats() { if (!P) return; const it = [['生命', P.max], ['攻擊', Math.round(P.atk * 10) / 10], ['防禦', '-' + ((meta.def || 0) * 5) + '%'], ['擊倒', meta.kills || 0]]; $('#cst').innerHTML = it.map(([a, b]) => '<div><small>' + a + '</small><b>' + b + '</b></div>').join(''); }
+function renderStats() { if (!P) return; const it = [['生命', P.max], ['攻擊', Math.round(P.atk * 10) / 10], ['防禦', '-' + Math.round((1 - Math.pow(.95, meta.def || 0) * (1 - gearFx('def'))) * 100) + '%'], ['擊倒', meta.kills || 0]]; $('#cst').innerHTML = it.map(([a, b]) => '<div><small>' + a + '</small><b>' + b + '</b></div>').join(''); }
 function setEmb(bump) { const e = $('#embN'); e.textContent = meta.emb; if (bump) { e.classList.remove('bump', 'no'); void e.offsetWidth; e.classList.add(bump); } }
 const SKIC = () => $('#skbtn .ico').outerHTML.replace('px ico', 'px');
 function renderSkills() {   // 技能頁：第一招（LV3）＋之後的空格都掛鎖鏈
@@ -3524,7 +3544,7 @@ function leaveCamp(){
 function die() {
   S = 'dead';clearInputs();
   // 倒下不掉東西：身上和地上還沒吸到的光點全部帶回（算加成），經驗、等級、能力本來就存在 meta
-  const got = Math.round((R.emb + fx.filter(f => f.k === 'mote').length) * (1 + (meta.gain || 0) * .06));
+  const got = Math.round((R.emb + fx.filter(f => f.k === 'mote').length) * (1 + (meta.gain || 0) * .06 + gearFx('gain')));
   fx=fx.filter(f=>f.k!=='mote');chime([330,294,196]);
   const dist = Math.floor(P.x / 16), lost = got, nb = dist > meta.best;
   if (nb) meta.best = dist; meta.emb += got; R.emb = 0; saveMeta();
@@ -3550,6 +3570,16 @@ const WEPS = [   // 武器：之後再陸續加
   { id: 'fist', n: '空手', r: '基本', d: '剛來到這個世界時唯一會的招式。三連拳，第三下上勾拳把小怪打上天。', c: 0, mul: 1, rg: 1, ic: 'ic_fist', st: [['攻擊', '100%'], ['距離', '短'], ['連段', '刺拳・直拳・上勾拳']] },
   { id: 'rust', n: '生鏽的斷刃', r: '普通', d: '不知道誰丟在營火邊的舊劍，斷了一半、滿是鏽，揮起來卻意外順手。', c: 80, mul: 1.35, rg: 1.3, ic: 'ic_rust', st: [['攻擊', '+35%'], ['距離', '+30%'], ['連段', '橫斬・上挑・劈地']] }
 ];
+/* 防具：只給數值、不改外觀（外觀之後用整套重畫的套裝）。fx：hp 生命、def 減傷、spd 移動、dcd 衝刺冷卻、gain 光點、crit 爆擊 */
+const SLOTS = [['wep', '武器', 'ic_fist'], ['head', '頭', 'ic_cap'], ['body', '身', 'ic_tunic'], ['feet', '腳', 'ic_boots'], ['amu', '護符', 'ic_amulet'], ['ring', '戒指', 'ic_ring']];
+const GEAR = [
+  { id: 'cap0', slot: 'head', n: '舊布帽', r: '普通', c: 60, ic: 'ic_cap', fx: { hp: 15 }, st: [['生命', '+15']], d: '洗到褪色的布帽，縫線歪歪的，戴上去意外地安心。' },
+  { id: 'tun0', slot: 'body', n: '旅人布衣', r: '普通', c: 90, ic: 'ic_tunic', fx: { def: .06 }, st: [['受到傷害', '-6%']], d: '厚帆布縫的短衣，肩膀加了一層，擋得住一點爪子。' },
+  { id: 'boot0', slot: 'feet', n: '皮靴', r: '普通', c: 70, ic: 'ic_boots', fx: { spd: .06, dcd: .08 }, st: [['移動', '+6%'], ['衝刺冷卻', '-8%']], d: '鞋底磨得剛好，跑起來腳步輕，衝刺收得也快。' },
+  { id: 'amu0', slot: 'amu', n: '營火護符', r: '普通', c: 120, ic: 'ic_amulet', fx: { gain: .1 }, st: [['帶回光點', '+10%']], d: '包著一小塊營火餘燼的琥珀，光點會往它身上靠。' },
+  { id: 'ring0', slot: 'ring', n: '銅戒', r: '普通', c: 100, ic: 'ic_ring', fx: { crit: .05 }, st: [['爆擊率', '+5%']], d: '樸素的銅戒，握拳時剛好卡在指節上。' }
+];
+function gearFx(k) { const g = meta.gear && meta.gear.eq; if (!g) return 0; let v = 0; for (const s in g) { const it = GEAR.find(x => x.id === g[s]); if (it && it.fx[k]) v += it.fx[k]; } return v; }
 const blade = () => (meta.wep || 'fist') === 'rust';
 const ATKT = c => blade() ? (c === 2 ? .34 : .25) : (c === 2 ? .3 : .22);   // 每一擊的總時間
 const wep = () => WEPS.find(w => w.id === (meta.wep || 'fist')) || WEPS[0];
@@ -4005,10 +4035,21 @@ $('#skip').onclick=endIntro;
 $('#again').onclick = () => { if (trBusy()) return; trans({ k: 'shard', tin: .4, hold: .05, tout: .6, top: 1, mid() { respawn(); if (R.fire) { S = 'station'; P.vx = P.vy = 0; storeCamp(false); campUI(R.k % 6); } } }); };   // 回營火：菱形格掃過，直接打開營火介面，帶回的光點馬上能拿去修煉   // 回營火：菱形格掃過，蓋住時才搬位置
 $('#toTitle').onclick=()=>show('restart');
 $('#campGo').onclick=leaveCamp;
+$('#gslots').onclick=e=>{const b=e.target.closest('button[data-s]');if(!b)return;eqSlot=b.dataset.s;eqSel=null;tone(760,.04,.04,'square');renderWeps();};
 $('#weps').onclick=e=>{const b=e.target.closest('button[data-w]');if(!b)return;eqSel=b.dataset.w;tone(900,.04,.04,'square');renderWeps();};
-$('#eqBtn').onclick=()=>{const w=WEPS.find(x=>x.id===eqSel);meta.weps=meta.weps||{fist:1};
-  if(!meta.weps[w.id]){if(meta.emb<w.c)return;meta.emb-=w.c;meta.weps[w.id]=1;chime([523,659,784,1046]);}else chime([660,880]);
-  meta.wep=w.id;storeCamp(false);renderWeps();renderUps();};
+function gearApply(fn){   // 換防具：先記下舊的數值加成，換完把生命上限、移動速度補差額（營火裡生命直接補滿）
+  const h0=gearFx('hp'),s0=1+gearFx('spd');fn();
+  if(P){P.max+=gearFx('hp')-h0;P.hp=P.max;P.spd=P.spd/s0*(1+gearFx('spd'));}
+}
+$('#eqBtn').onclick=()=>{const G=gearMeta();
+  if(eqSlot==='wep'){const w=WEPS.find(x=>x.id===eqSel);
+    if(!meta.weps[w.id]){if(meta.emb<w.c)return;meta.emb-=w.c;meta.weps[w.id]=1;chime([523,659,784,1046]);}else chime([660,880]);
+    meta.wep=w.id;}
+  else{const w=GEAR.find(x=>x.id===eqSel);
+    if(G.eq[eqSlot]===w.id){gearApply(()=>{delete G.eq[eqSlot];});tone(520,.06,.06,'square',380);}
+    else{if(!G.own[w.id]){if(meta.emb<w.c)return;meta.emb-=w.c;G.own[w.id]=1;chime([523,659,784,1046]);}else chime([660,880]);gearApply(()=>{G.eq[eqSlot]=w.id;});}}   // 買了直接穿上；再按一次是卸下
+  storeCamp(false);renderWeps();renderUps();renderStats();renderCampSide();
+  const sb=document.querySelector('.gs[data-s="'+eqSlot+'"]');if(sb){sb.classList.add('pop');const r=sb.getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/2);}};
 document.querySelector('.ctabs').onclick = e => { const b = e.target.closest('button[data-t]'); if (b) campTab(b.dataset.t); };
 $('#ups').onclick = e => { const b = e.target.closest('button[data-u]'); if (!b) return; const u = UPS.find(x => x.k === b.dataset.u), l = meta[u.k] || 0, c = u.c(l); if (meta.emb < c && l < u.max) { setEmb('no'); tone(150, .12, .08, 'square', 110); toast('光點不夠'); return; } if (meta.emb >= c && l < u.max) { meta.emb -= c; meta[u.k] = l + 1; chime([660, 880]); buyFx(b);
   if (R && P) { if (u.k === 'hp') { P.max += 12; P.hp = P.max; } if (u.k === 'atk') P.atk = atkFor(); if (u.k === 'spd') P.spd *= 1.03; if (u.k === 'rr') { R.rr++; $('#reroll').hidden = false; $('#reroll').textContent = '重抽（剩 ' + R.rr + '）'; } }
