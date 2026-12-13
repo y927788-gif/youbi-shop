@@ -417,7 +417,7 @@ const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /* ---------- 素材：載入、季節變體（夏 → 秋 → 雪） ---------- */
 const IM = {}, AT = ASSETS.atlas, AN = ASSETS.anim || { mon: {}, vfx: {} };
-let VAR = [], ATW = null, ATI = null, ATG = null, ATF = null, WROW = 60;
+let VAR = [], ATW = null, ATI = null, ATG = null, ATF = null, ATR = null, WROW = 60;
 function rgb2hsl(r, g, b) {
   r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let h = 0, s = 0;
   if (mx !== mn) { const d = mx - mn; s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
@@ -488,6 +488,7 @@ function buildVariants() {
     return v;
   });
   ATW = recolor(IM.atlas, (a, i) => { a[i] = a[i + 1] = a[i + 2] = 255; });
+  ATR = recolor(IM.atlas, (a, i) => { a[i] = Math.min(255, a[i] * .55 + 150); a[i + 1] = a[i + 1] * .45 + 40; a[i + 2] = a[i + 2] * .45 + 40; });   // 受擊泛紅（閃白之後）
   ATI = recolor(IM.atlas, (a, i) => { a[i] = a[i] * .35 + 150; a[i + 1] = a[i + 1] * .35 + 200; a[i + 2] = a[i + 2] * .3 + 235; });
   ATG = recolor(IM.atlas, (a, i) => { a[i] = 255; a[i + 1] = 236; a[i + 2] = 180; });
   ATF = recolor(IM.atlas, (a, i) => { a[i] = a[i] * .45 + 6; a[i + 1] = a[i + 1] * .55 + 12; a[i + 2] = a[i + 2] * .45 + 10; });
@@ -719,8 +720,13 @@ function dmgE(e, d, kx, ky, src) {
   if (w >= 1.6 || crit) flashT = Math.max(flashT, crit ? .06 : .045);
   if (has('i1')) e.slow = 2;
   if (src !== 'skill') P.sk = Math.min(100, P.sk + 6 * (has('i4') ? 1.6 : 1));
-  if (clock - (R.stopAt || -9) > .14) { stop = Math.max(stop, .042 * w); R.stopAt = clock; } else stop = Math.max(stop, .012);   // 同一刀打到好幾隻只停頓一次
-  shake = Math.max(shake, .05 * w); zPulse = Math.min(.07, zPulse + .018 * w);
+  // 頓幀分級：輕擊 55ms、第三擊 95ms、暴擊 125ms、技能 140ms；同一刀打到好幾隻只停一次
+  const hs = src === 'skill' ? .14 : crit ? .125 : w >= 1.6 ? .095 : src === 'dash' ? .07 : .055;
+  if (clock - (R.stopAt || -9) > .14) { stop = Math.max(stop, hs); R.stopAt = clock; } else stop = Math.max(stop, .014);
+  e.shakeT = hs + .04; e.redT = .26; if (crit) slowT = Math.max(slowT, .1);
+  if (!e.boss && !e.air) { e.kbT = .12 + .08 * w; e.kbV = 1; }   // 擊退滑行：這段時間不聽 AI 控制，摩擦減速並拖出塵土
+  shake = Math.max(shake, .05 * w * (crit ? 1.6 : 1)); zPulse = Math.min(.085, zPulse + .02 * w);
+  if (bl) fx.push({ k: 'vfx', n: 'sk', x: e.x - Math.cos(a) * 2, y: e.y, z: e.z + 14, t: 0, l: .16, s: .75 + .2 * w, add: 1, a: a + rr(-.5, .5), fl: Math.cos(a) < 0 });   // 刀命中：沿揮刀方向的一道刀光
   for (let i = 0; i < (crit ? 10 : 5); i++) fx.push({ k: 'spk', x: e.x, y: e.y, z: e.z + 8 + rr(-3, 3), vx: rr(-130, 130) + kx * .4, vy: rr(-80, 80) + ky * .4, t: 0, l: .25, c: crit ? '#fff3c4' : '#ffffff' });
   fx.push({ k: 'hit', x: e.x, y: e.y, z: e.z + 9, t: 0, l: .14, a: Math.atan2(ky, kx), big: crit });
   if (e.hp <= 0) killE(e);
@@ -836,7 +842,7 @@ function sep(e) {
   ents.forEach(o => { if (o === e || o.boss || e.boss) return; const d = dist2(o, e), mn = (o.r + e.r) * .8; if (d < mn && d > 0) { const k = (mn - d) / d * .5; e.x -= (o.x - e.x) * k; e.y -= (o.y - e.y) * k; } });
 }
 function upEnemy(e, dt) {
-  e.fl -= dt; e.slow -= dt; e.shotT -= dt; e.hitT = (e.hitT || 0) - dt;
+  e.fl -= dt; e.slow -= dt; e.shotT -= dt; e.hitT = (e.hitT || 0) - dt; e.redT = (e.redT || 0) - dt; if (stop <= 0) e.shakeT = (e.shakeT || 0) - dt;
   if (e.frz > 0) { e.frz -= dt; return; }
   if (e.air) {   // 被上勾拳打上天：在空中轉、落地彈一下揚塵，這段時間不能動
     e.vzA -= 760 * dt; e.z += e.vzA * dt; e.vx *= Math.pow(.25, dt); e.vy *= Math.pow(.25, dt); e.x += e.vx * dt; e.y += e.vy * dt;
@@ -846,6 +852,9 @@ function upEnemy(e, dt) {
   const sl = e.slow > 0 ? .5 : 1, dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, T = ET[e.type];
   e.cd -= dt * sl; e.t -= dt * sl;
   if (e.type === 'boss') return upBoss(e, dt, ux, uy, d);
+  if (e.kbT > 0) { e.kbT -= dt; const f = Math.pow(.004, dt); e.vx *= f; e.vy *= f; e.x += e.vx * dt; e.y += e.vy * dt; sep(e); if (e.type !== 'flyer') mesaPush(e, e.r); e.y = bankClamp(e.x, e.y); if (lock) e.x = clamp(e.x, lock.x + 15, lock.x + W - 15);
+    if (e.type !== 'flyer' && Math.hypot(e.vx, e.vy) > 40 && Math.random() < .5) fx.push({ k: 'dust', x: e.x - Math.sign(e.vx) * 5, y: e.y + rr(-2, 2), vx: -e.vx * .15 + rr(-10, 10), vy: rr(-8, 2), t: 0, l: rr(.3, .5) });
+    return; }
   const steer = (tx, ty, sp) => { e.vx += (tx * sp * sl - e.vx) * Math.min(1, dt * 6); e.vy += (ty * sp * sl - e.vy) * Math.min(1, dt * 6); };
   if (e.type === 'grunt') {
     if (e.st === 'walk') { steer(ux, uy, T.spd); if (d < 26 && e.cd <= 0) { { const m = monOf(e), c = m && MONCRY[m]; if (c && Math.random() < .6) sfx(c[0], c[0] === 'boar' ? .45 : .3, c[1]); } e.st = 'wind'; e.t = .45; e.ux = ux; e.uy = uy; } }
@@ -1856,13 +1865,14 @@ function drawEnemy(e, t) {
   if (e.boss && e.st === 'idle') y2 += Math.floor(t * 2.6) % 2;
   const dir = (e.st === 'lunge' || e.st === 'charge' || e.st === 'dive') && Math.abs(e.vx) > 4 ? Math.sign(e.vx) : Math.sign(P.x - e.x) || 1;
   const flip = dir !== AT[n][6];
+  if (e.shakeT > 0 && stop > 0 && !reduce) x += (Math.floor(clock * 120) % 2 ? 2 : -2);   // 頓幀時被打的怪左右震
   const src = e.fl > 0 ? ATW : e.frz > 0 ? ATI : VAR[0].atlas;
   const mon = monOf(e);
   if (mon) {
     const nm = 'mon_' + mon + '_' + monFrame(e, mon, t), fr = AT[nm];
     let zz = 0;
     if (e.local && e.world >= 4) zz = 6 + Math.sin(t * 3 + e.ph) * 3;   // 水母、燈靈在空中慢慢浮
-    spr(nm, x, y2 - Math.round(zz), dir > 0, e.fl > 0 ? ATW : e.frz > 0 ? ATI : IM.atlas);
+    spr(nm, x, y2 - Math.round(zz), dir > 0, e.fl > 0 ? ATW : e.frz > 0 ? ATI : e.redT > .12 ? ATR : IM.atlas);
     if (e.frz > 0) glow(x, y2 - 24, 46, '#53bbffaa');
   } else if(e.local){
     const airborne=e.world>=4||e.boss&&e.world===3;
