@@ -75,7 +75,13 @@ svg.px{shape-rendering:crispEdges}
 /* 觸控 */
 #pads{position:fixed;inset:auto 0 0 0;display:none;justify-content:space-between;align-items:flex-end;padding:0 max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));pointer-events:none}
 #pads.on{display:flex}
-#stick{width:128px;height:128px;border-radius:50%;background:var(--r-base) center/100% 100% no-repeat;image-rendering:pixelated;position:relative;pointer-events:auto;touch-action:none;opacity:.88}
+#stick{width:128px;height:128px;border-radius:50%;background:var(--r-base) center/100% 100% no-repeat;image-rendering:pixelated;position:fixed;left:max(18px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));pointer-events:none;touch-action:none;opacity:.22;transform:scale(.84);transition:opacity .3s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
+/* 浮動搖桿：左半邊任何地方按下，搖桿就出現在手指下；手指拖出圈外，底座跟著走 */
+#tzone{position:fixed;left:0;bottom:0;width:46%;top:22%;pointer-events:auto;touch-action:none}
+#pads .pad{margin-left:auto}
+#stick.live{left:var(--sx);top:var(--sy);bottom:auto;opacity:.95;transform:translate(-50%,-50%);transition:opacity .08s ease;z-index:1}
+#stick.live::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:2px solid #fff3c4;opacity:0;animation:stickPop .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes stickPop{from{opacity:.8;transform:scale(.6)}to{opacity:0;transform:scale(1.15)}}
 #knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;background:var(--r-knob) center/100% 100% no-repeat;image-rendering:pixelated}
 .pad{display:grid;grid-template-columns:repeat(2,auto);gap:10px;align-items:end;pointer-events:auto}
 .col{display:grid;gap:10px}
@@ -361,7 +367,7 @@ button:disabled:active{animation:no .3s cubic-bezier(.2,.8,.2,1)}
 </div>
 
 <div id="pads">
-  <div id="stick" aria-label="移動搖桿"><div id="knob"></div></div>
+  <div id="tzone" aria-label="移動區（左半邊按住拖曳）"></div><div id="stick" aria-hidden="true"><div id="knob"></div></div>
   <div class="pad">
     <div class="col">
       <div class="btn" data-k="e" id="campBtn" aria-label="營火" hidden><svg class="px" viewBox="0 0 16 16"><path fill="#1f1410" d="M7 1h2v2h1v2h1v2h1v4h-1v1H5v-1H4V7h1V5h1V3h1z"/><path fill="#ff8a2a" d="M7 3h2v2h1v2h1v3H5V7h1V5h1z"/><path fill="#ffe07a" d="M7 6h2v1h1v3H6V7h1z"/><path fill="#6b4a2e" d="M2 13h12v2H2z"/></svg></div>
@@ -975,7 +981,7 @@ function skillFrame() {
 function moveAxis() {
   let ax = inp.jx || inp.kx, ay = inp.jy || inp.ky;
   let m = Math.hypot(ax, ay);
-  if (m > 0) { const k = inp.jx || inp.jy ? clamp((m - .12) / .45, 0, 1) : Math.min(1, m); ax = ax / m * k; ay = ay / m * k; m = k; }   // 搖桿推過一半就是全速
+  if (m > 0) { const k = inp.jx || inp.jy ? clamp((m - .06) / .42, 0, 1) : Math.min(1, m); ax = ax / m * k; ay = ay / m * k; m = k; }   // 搖桿：極小死區，推到約三分之一就是全速
   return [ax, ay, Math.min(1, m)];
 }
 function upPlayer(dt) {
@@ -1055,7 +1061,7 @@ function upPlayer(dt) {
   P.y = bankClamp(P.x,P.y);
   const mv = Math.hypot(P.x - ox, P.y - oy); P.runD += mv;
   if (mv > 0 && Math.hypot(P.vx, P.vy) > 14 && P.atkT <= 0) P.d8 = ((Math.round(Math.atan2(P.vy, P.vx) / (Math.PI / 4)) % 8) + 8) % 8;   // 8 方向：0 右、1 右下、2 下（面向鏡頭）…順時針
-  if (mv > 0 && P.dashT <= 0 && Math.floor(P.runD / 46) !== Math.floor((P.runD - mv) / 46)) sfx('step', .1 + Math.random() * .03, .85 + Math.random() * .15);   // 腳步聲：一步一響、輕一點（使用者嫌吵）
+  if (mv > 0 && P.dashT <= 0 && Math.floor(P.runD / 64) !== Math.floor((P.runD - mv) / 64)) footstep();   // 腳步聲：左右腳交替、同一個音色、低通濾掉雜音（使用者嫌多又雜）
   if (mv > 0 && P.dashT <= 0 && Math.floor(P.runD / 22) !== Math.floor((P.runD - mv) / 22)) fx.push({ k: 'dust', x: P.x - P.face * 3, y: P.y, vx: -P.vx * .1 + rr(-6, 6), vy: rr(-6, 2), t: 0, l: .35 });
 }
 function mesaPush(o, r) {
@@ -3111,7 +3117,7 @@ function w2s(x,y){   // 世界座標 → 螢幕座標（給轉場光圈對準主
 function clearInputs(){
   Object.assign(inp,{keys:{},kx:0,ky:0,jx:0,jy:0,aP:0,dP:0,sP:0,held:false,buffer:0});
   document.querySelectorAll('.btn.on').forEach(b=>b.classList.remove('on'));
-  $('#knob').style.transform=''; stickId=null;
+  $('#knob').style.transform=''; $('#stick').classList.remove('live'); stickId=null;
 }
 function storeCamp(pending){
   if(R)R.pending=!!pending;
@@ -3197,6 +3203,13 @@ const SFXD = ASSETS.sfx || {}, SFXB = {}, SFXT = {};
 function sfxLoad() {
   if (!audio || SFXB._l) return; SFXB._l = 1;
   for (const k in SFXD) { SFXB[k] = []; SFXD[k].forEach((u, i) => { Promise.resolve().then(() => { const bin = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) a[j] = bin.charCodeAt(j); return a.buffer; }).then(b => new Promise((ok, no) => audio.decodeAudioData(b, ok, no))).then(buf => { SFXB[k][i] = buf; }).catch(() => {}); }); }
+}
+function footstep() {   // 主角腳步：固定用第一個取樣（不隨機換音色），左右腳音高略不同，濾掉高頻的沙沙聲，很輕
+  if (!audio || meta.muted || audio.state !== 'running') return;
+  const b = (SFXB.step || []).filter(Boolean)[0]; if (!b) return;
+  P.ft = (P.ft || 0) ^ 1; const now = audio.currentTime, src = audio.createBufferSource(), g = audio.createGain(), lp = audio.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 1400; src.buffer = b; src.playbackRate.value = P.ft ? .8 : .86; g.gain.value = .075;
+  src.connect(lp).connect(g).connect(sfxBus); src.start(now);
 }
 function sfx(k, v = 1, rate = 1, delay = 0) {
   if (!audio || meta.muted || audio.state !== 'running') return false;
@@ -3786,12 +3799,19 @@ document.querySelectorAll('#pads .btn').forEach(b => {
   b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture',off);
 });
 {
-  const st = $('#stick'), kn = $('#knob');
-  const mv = e => { const r = st.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R0 = r.width / 2; let dx = e.clientX - cx, dy = e.clientY - cy; const m = Math.hypot(dx, dy); if (m > R0) { dx = dx / m * R0; dy = dy / m * R0; } kn.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; const n = Math.min(1, m / (R0 * .8)); inp.jx = m ? dx / m * n : 0; inp.jy = m ? dy / m * n : 0; if (n < .15) inp.jx = inp.jy = 0; };
-  st.addEventListener('pointerdown', e => { e.preventDefault(); stickId = e.pointerId; st.setPointerCapture?.(stickId); mv(e); });
-  st.addEventListener('pointermove', e => { if (e.pointerId === stickId) mv(e); });
-  const end = e => { if (e.pointerId !== stickId) return; stickId = null; inp.jx = inp.jy = 0; kn.style.transform = ''; };
-  st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);st.addEventListener('lostpointercapture',end);
+  const st = $('#stick'), kn = $('#knob'), tz = $('#tzone'); let bx = 0, by = 0;
+  const R0 = () => st.offsetWidth / 2;
+  const place = () => { st.style.setProperty('--sx', bx + 'px'); st.style.setProperty('--sy', by + 'px'); };
+  const mv = e => {
+    const r0 = R0(); let dx = e.clientX - bx, dy = e.clientY - by; let m = Math.hypot(dx, dy);
+    if (m > r0) { const ex = m - r0; bx += dx / m * ex; by += dy / m * ex; place(); dx = e.clientX - bx; dy = e.clientY - by; m = r0; }   // 拖出圈外：底座跟著手指走，反方向一拉馬上轉向
+    kn.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    const n = Math.min(1, m / (r0 * .75)); inp.jx = m ? dx / m * n : 0; inp.jy = m ? dy / m * n : 0;
+  };
+  tz.addEventListener('pointerdown', e => { if (stickId != null) return; e.preventDefault(); stickId = e.pointerId; tz.setPointerCapture?.(stickId); bx = e.clientX; by = e.clientY; place(); st.classList.remove('live'); void st.offsetWidth; st.classList.add('live'); kn.style.transform = ''; inp.jx = inp.jy = 0; });
+  tz.addEventListener('pointermove', e => { if (e.pointerId === stickId) mv(e); });
+  const end = e => { if (e.pointerId !== stickId) return; stickId = null; inp.jx = inp.jy = 0; kn.style.transform = ''; st.classList.remove('live'); };
+  tz.addEventListener('pointerup', end); tz.addEventListener('pointercancel', end); tz.addEventListener('lostpointercapture', end);
 }
 if (matchMedia('(pointer: coarse)').matches) $('#pads').classList.add('on');
 addEventListener('touchstart', () => $('#pads').classList.add('on'), { once: true, passive: true });
