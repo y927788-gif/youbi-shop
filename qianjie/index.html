@@ -918,7 +918,7 @@ function learnSkill() {   // 升到 LV3：鎖鏈碎裂、跳出「習得」、�
   P.glowT = 1; ring(P.x, P.y, '#7ff3e0', 56); ring(P.x, P.y, '#fff3c4', 30); chime([523, 659, 784, 1046, 1318]);
   for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; fx.push({ k: 'spk', x: P.x + Math.cos(a) * 4, y: P.y + Math.sin(a) * 3, z: 20, vx: Math.cos(a) * 140, vy: Math.sin(a) * 80, t: 0, l: .5, c: i % 2 ? '#7ff3e0' : '#fff3c4' }); }
 }
-const SKS = 1.15, SKT = .86 * SKS;   // 技能整體放慢 15%：24 格動作看得清楚（下面的時間點都用原本 .86 秒的刻度）
+const SKS = 1.6, SKT = .86 * SKS;   // 技能整體放慢 60%（使用者：太快看不清楚）：24 格動作看得清楚（下面的時間點都用原本 .86 秒的刻度）
 function useSkill() {
   P.sk = 0; P.skT = SKT; P.skHit = 0; P.skFin = 0; P.atkT = 0; P.dashT = 0; P.inv = Math.max(P.inv, SKT + .2); P.skInvT = clock + SKT + .3;   // 技能的無敵不閃爍，整套招式都看得到
   const t = nearest(170); P.skTgt = t; P.ang = t ? Math.atan2(t.y - P.y, t.x - P.x) : (P.face > 0 ? 0 : Math.PI); if (Math.abs(Math.cos(P.ang)) > .2) P.face = Math.sign(Math.cos(P.ang));
