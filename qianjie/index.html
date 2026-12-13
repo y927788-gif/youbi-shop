@@ -1055,7 +1055,7 @@ function upPlayer(dt) {
   P.y = bankClamp(P.x,P.y);
   const mv = Math.hypot(P.x - ox, P.y - oy); P.runD += mv;
   if (mv > 0 && Math.hypot(P.vx, P.vy) > 14 && P.atkT <= 0) P.d8 = ((Math.round(Math.atan2(P.vy, P.vx) / (Math.PI / 4)) % 8) + 8) % 8;   // 8 方向：0 右、1 右下、2 下（面向鏡頭）…順時針
-  if (mv > 0 && P.dashT <= 0 && Math.floor(P.runD / 22) !== Math.floor((P.runD - mv) / 22)) sfx('step', .22, .9 + Math.random() * .25);
+  if (mv > 0 && P.dashT <= 0 && Math.floor(P.runD / 46) !== Math.floor((P.runD - mv) / 46)) sfx('step', .1 + Math.random() * .03, .85 + Math.random() * .15);   // 腳步聲：一步一響、輕一點（使用者嫌吵）
   if (mv > 0 && P.dashT <= 0 && Math.floor(P.runD / 22) !== Math.floor((P.runD - mv) / 22)) fx.push({ k: 'dust', x: P.x - P.face * 3, y: P.y, vx: -P.vx * .1 + rr(-6, 6), vy: rr(-6, 2), t: 0, l: .35 });
 }
 function mesaPush(o, r) {
