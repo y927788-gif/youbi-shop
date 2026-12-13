@@ -690,7 +690,7 @@ function newRun(resuming=false) {
   const mx = 100 + meta.hp * 12 + (meta.lv - 1) * 4;
   R = { k: 0, kills: 0, emb: 0, pw: {}, cnt: { g: 0, i: 0 }, full: null, rr: meta.rr, pulse: 6, bt: 0, cp: { x: 105, y: 203 } };   // 死了就在上一個營火復活
   P = { x: 105, y: 203, r: 6, vx: 0, vy: 0, face: 1, ang: 0, hp: mx, max: mx, atk: atkFor(), spd: spdFor(), inv: 0, atkT: 0, combo: 0, comboT: 0, hitSet: new Set(), dashT: 0, dashCD: 0, dashSet: new Set(), dx: 1, dy: 0, sk: 0, shield: 0, hurtT: 0, runD: 0 };
-  segs = {}; ents = []; shots = []; fx = []; lock = null; cam = 0; camY = camYFor(P.y);
+  segs = {}; ents = []; shots = []; fx = []; debris = []; lock = null; cam = 0; camY = camYFor(P.y);
   initAmb();
 }
 // 一段路：三個戰鬥區 → 守門魔王 → 營火 → 不知不覺走進下一個世界（邊界在下一段的起點）
@@ -760,6 +760,14 @@ function getSeg(k) {
     puddles.push({ x, y, rx: 9 + hash(x * 6.3) * 12, ry: 4 + hash(x * 7.7) * 4, ph: hash(x) * 9, c: null });
   }
   const inMesa = (x, y, pad) => mesas.some(m => ((x - m.x) / (m.rx + pad)) ** 2 + ((y - m.y) / (m.ry + pad)) ** 2 < 1);
+  // 打得壞的雜物：戰鬥區邊緣和路旁一小堆一小堆（木桶、草堆、木箱、陶罐…依世界換），打架時會被波及
+  const CLUT = { 0: ['barrel0', 'hay0', 'hay1', 'p3_6', 'p3_2', 'fence0'], 1: ['barrel0', 'hay1', 'p3_6', 'p3_2', 'fence1'], 2: ['barrel0', 'p3_6', 'p3_2', 'hay0'], 3: ['p3_2', 'p3_6', 'p3_1', 'p3_5', 'p3_7'], 4: ['p4_7', 'p4_3', 'p3_2', 'p3_6'], 5: ['p5_0', 'p5_2', 'p3_2', 'p3_6'] };
+  const clutAt = (cx, n, sd) => { for (let i = 0; i < n; i++) { const x = cx + (hash(sd + i * 3.7) - .5) * 70, side = hash(sd + i * 5.3) < .5, pc = pathC(x), pw = pathW(x);
+    const y = side ? Math.max(ymin(x) + 12, pc - pw - 10 - hash(sd + i) * 24) : Math.min(ymax(x) - 8, pc + pw + 10 + hash(sd + i) * 24), pool = CLUT[realmOf(x, y).pal] || CLUT[0];
+    const nm = pool[Math.floor(hash(sd * 1.7 + i * 9.1) * pool.length)]; if (!AT[nm] || inMesa(x, y, 10) || onBridge(x) || props.some(o => o.r && Math.abs(o.x - x) < o.r + 10 && Math.abs(o.y - y) < 10)) continue;
+    props.push({ x, y, n: nm, r: 6, ph: hash(x) * 6, cl: 1 }); } };
+  all.forEach((a, i) => { clutAt(a.x + 40, 3, a.x * .013 + 1); clutAt(a.x + W - 60, 3, a.x * .017 + 2); });
+  for (let x = b + 380; x < b + SEG - 300; x += 330 + hash(x * 4.1) * 160) if (!inArena(x) && !(x > b + 3040 && x < b + 3340)) clutAt(x, 2 + (hash(x) * 2 | 0), x * .011);
   for (let i = props.length - 1; i >= 0; i--) if (!props[i].hi && inMesa(props[i].x, props[i].y, 8)) props.splice(i, 1);
   // 路邊的油燈（秋天和雪夜會點亮）
   for (let x = b + 260; x < b + SEG - 200; x += 520) if (!inArena(x) && !inMesa(x, pathC(x) - pathW(x) - 7, 16)) props.push({ x, y: Math.max(ymin(x)+5,pathC(x)-pathW(x)-36-(x<500?37:0)), n: 'lantern', r: 3, lamp: 1 });
@@ -944,6 +952,7 @@ function upSkill(dt) {   // 0～.12 衝刺貼近 → .12～.5 六連擊（每 .0
       P.skHit++; P.x += ca * 3; P.y += sa * 2;
       sfx(blade() ? 'swingB' : 'swingF', .35, 1.3 + P.skHit * .05);
       ents.forEach(e => { const d = dist2(e, P); if (d > 34 + e.r || e.under) return; const a = Math.atan2(e.y - P.y, e.x - P.x), da = Math.abs(((a - P.ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da > 1.3 && d > e.r + 6) return; dmgE(e, P.atk * .75 * mul, ca * 40, sa * 30, 'skf'); });
+      hitEnv(P.x, P.y, 36, P.ang, 1.3, 1, null);
       for (let i = 0; i < 4; i++) fx.push({ k: 'spk', x: P.x + ca * 24, y: P.y + sa * 8, z: 16 + rr(-4, 6), vx: ca * rr(80, 160) + rr(-40, 40), vy: rr(-50, 50), t: 0, l: .22, c: i % 2 ? '#7ff3e0' : '#d8fff8' });
       fx.push({ k: 'vfx', n: blade() ? 'sl' : 'bw', x: P.x + ca * 26, y: P.y + sa * 8, z: 16 + rr(-5, 5), t: 0, l: .1, s: .42, add: 1, a: P.ang + rr(-.6, .6), fl: ca < 0 });
     }
@@ -951,6 +960,7 @@ function upSkill(dt) {   // 0～.12 衝刺貼近 → .12～.5 六連擊（每 .0
     P.skFin = 1; shake = Math.max(shake, .34); stop = Math.max(stop, .12); slowT = Math.max(slowT, .22); flashT = Math.max(flashT, .035); zPulse = Math.min(.12, zPulse + .08);
     sfx('hitH', .9, .85); sfx('slam', .6, 1.2); ring(P.x + ca * 16, P.y, '#7ff3e0', 52); ring(P.x + ca * 16, P.y, '#fff3c4', 30);
     fx.push({ k: 'pillar', x: P.x + ca * 16, y: P.y + sa * 6, t: 0, l: .45 });
+    hitEnv(P.x, P.y, 52, P.ang, 1.6, 4, null);
     ents.forEach(e => { const d = dist2(e, P); if (d > 46 + e.r || e.under) return; const a = Math.atan2(e.y - P.y, e.x - P.x), da = Math.abs(((a - P.ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da > 1.5 && d > e.r + 8) return;
       dmgE(e, P.atk * 3.2 * mul, ca * 120, sa * 60, 'skill'); if (e.hp > 0 && !e.boss && !AIRM[e.type]) { e.air = 1; e.vzA = 340; e.z = Math.max(e.z, 1); e.kbT = 0; } if (R.cnt.i > 0 && e.hp > 0) e.frz = R.full === 'i' ? 2.5 : 1.5; });
     if (R.cnt.g > 0) shots.push({ k: 'wave', x: P.x, y: P.y, vx: ca * 340, vy: sa * 340, r: R.full === 'g' ? 30 : 20, dmg: (30 + P.atk * 2.5) * (R.full === 'g' ? 2 : 1), p: 1, l: .9, t: 0, hitSet: new Set() });
@@ -1048,6 +1058,7 @@ function upPlayer(dt) {
         P.hitSet.add(e); const kb = P.combo === 2 ? 170 : 80;
         dmgE(e, dm, Math.cos(a) * kb, Math.sin(a) * kb, 'atk');
       });
+      hitEnv(P.x, P.y, rg, P.ang, spin ? 9 : 1.25, P.combo === 2 ? 2 : 1, P.hitSet);
     }
   }
   const ox = P.x, oy = P.y;
@@ -1056,7 +1067,7 @@ function upPlayer(dt) {
   P.x += P.vx * dt; P.y += P.vy * dt;
   P.y = bankClamp(P.x,P.y);
   P.x = clamp(P.x, cam + 8, lock ? lock.x + Math.min(W-8,lock.boss?462:W) : 1e9);
-  visSegs().forEach(sg => sg.props.forEach(o => { if (!o.r) return; const d = dist2(o, P), mn = o.r + P.r; if (d < mn && d > 0) { P.x = o.x + (P.x - o.x) / d * mn; P.y = o.y + (P.y - o.y) / d * mn; } }));
+  visSegs().forEach(sg => sg.props.forEach(o => { if (!o.r || o.dead) return; const d = dist2(o, P), mn = o.r + P.r; if (d < mn && d > 0) { P.x = o.x + (P.x - o.x) / d * mn; P.y = o.y + (P.y - o.y) / d * mn; } }));
   mesaPush(P, P.r);
   P.y = bankClamp(P.x,P.y);
   const mv = Math.hypot(P.x - ox, P.y - oy); P.runD += mv;
@@ -1087,7 +1098,7 @@ function upEnemy(e, dt) {
   const sl = e.slow > 0 ? .5 : 1, dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, T = ET[e.type];
   e.cd -= dt * sl; e.t -= dt * sl;
   if (e.type === 'boss') return upBoss(e, dt, ux, uy, d);
-  if (e.kbT > 0) { e.kbT -= dt; const f = Math.pow(.004, dt); e.vx *= f; e.vy *= f; e.x += e.vx * dt; e.y += e.vy * dt; sep(e); if (e.type !== 'flyer') mesaPush(e, e.r); e.y = bankClamp(e.x, e.y); if (lock) e.x = clamp(e.x, lock.x + 15, lock.x + W - 15);
+  if (e.kbT > 0) { e.kbT -= dt; const f = Math.pow(.004, dt); e.vx *= f; e.vy *= f; e.x += e.vx * dt; e.y += e.vy * dt; sep(e); if (!e.boss && e.vx * e.vx + e.vy * e.vy > 9000) envSlam(e); if (e.type !== 'flyer') mesaPush(e, e.r); e.y = bankClamp(e.x, e.y); if (lock) e.x = clamp(e.x, lock.x + 15, lock.x + W - 15);
     if (e.type !== 'flyer' && Math.hypot(e.vx, e.vy) > 40 && Math.random() < .5) fx.push({ k: 'dust', x: e.x - Math.sign(e.vx) * 5, y: e.y + rr(-2, 2), vx: -e.vx * .15 + rr(-10, 10), vy: rr(-8, 2), t: 0, l: rr(.3, .5) });
     return; }
   const steer = (tx, ty, sp) => { e.vx += (tx * sp * sl - e.vx) * Math.min(1, dt * 6); e.vy += (ty * sp * sl - e.vy) * Math.min(1, dt * 6); };
@@ -1641,7 +1652,7 @@ function upFx(dt) {
   });
 }
 function upPlay(dt) {
-  upPlayer(dt);
+  upPlayer(dt); upDebris(dt);
   const tc = P.x - W * .38;
   if (lock) cam = lock.x; else cam = Math.max(cam, cam + (tc - cam) * Math.min(1, dt * 6));
   camY += (camYFor(P.y) - camY) * Math.min(1, dt * 7);
@@ -1827,8 +1838,20 @@ function cloudShadows(amt, t) {
 
 /* ---------- 物件與角色 ---------- */
 function drawProp(o) {
+  if (o.dead) return;
   const x = sx(o.x), y = sy(o.y), f = AT[o.n];
   if (!f || x < -f[2] || x > CW + f[2] || y < -10 || y - f[3] > CH) return;
+  const wob = o.hitT != null ? Math.exp(-(clock - o.hitT) * 7) : 0;
+  if (wob > .02) {   // 被打中：以底部為軸晃動＋壓扁再彈回（石頭只抖不晃）
+    const m = PM(o), e = clock - o.hitT, hard = m.k === 'stone', amp = hard ? 0 : (m.k === 'tree' ? .05 : m.k === 'swing' ? .28 : .14);
+    const ang = Math.sin(e * (m.k === 'swing' ? 14 : 34)) * amp * wob * (o.hd || 1), sq = (m.k === 'squish' ? .22 : .08) * wob * Math.cos(e * 40);
+    const jx = hard ? Math.round(Math.sin(e * 90) * 1.5 * wob) : 0;
+    ctx.save(); ctx.translate(x + jx, y); ctx.rotate(ang); ctx.scale(1 + sq * .6, 1 - sq); ctx.translate(-x, -y);
+    drawProp0(o, x, y, f); ctx.restore(); return;
+  }
+  drawProp0(o, x, y, f);
+}
+function drawProp0(o, x, y, f) {
   const rm = o.rm || (o.rm = realmOf(o.x, o.y));
   const src = VAR[rm.pal].atlas;
   if (rm.pal === 2 && !o.r && DECOR.includes(o.n)) return;
@@ -1839,6 +1862,109 @@ function drawProp(o) {
   else spr(o.n, x, y, o.x % 2 > 1, src);
   ctx.globalAlpha = 1;
   if (o.lamp && rm.lamps) lampFlame(x + 6, y - f[3] + 13, o.x);
+}
+/* ---------- 環境互動：打得壞的東西、打不壞會晃的東西、草 ----------
+   不用發光：靠物件本身晃動壓扁、真正從圖上切下來的碎塊（有重量、會彈、會滑、會停）、頓幀和音效
+   PMAT：材質、耐打次數、打壞掉幾顆光點 */
+const PMAT = { barrel0: ['wood', 3, 2], hay0: ['straw', 2, 1], hay1: ['straw', 2, 1], fence0: ['wood', 2, 0], fence1: ['wood', 2, 0], sign0: ['wood', 1, 0], sign1: ['wood', 1, 0], cart: ['wood', 5, 3],
+  bush0: ['leaf', 2, 0], bush1: ['leaf', 2, 0], bush2: ['leaf', 2, 0], bush3: ['leaf', 2, 0], flower0: ['plant', 1, 0], flower1: ['plant', 1, 0], mush0: ['plant', 1, 0], mush1: ['plant', 1, 0],
+  p3_0: ['wood', 4, 1], p3_1: ['stone', 4, 1], p3_2: ['clay', 1, 2], p3_3: ['twig', 1, 0], p3_4: ['plant', 2, 0], p3_5: ['bone', 2, 1], p3_6: ['wood', 3, 2], p3_7: ['sand', 1, 0],
+  p4_2: ['leaf', 2, 0], p4_3: ['wood', 3, 1], p4_4: ['plant', 1, 0], p4_7: ['cloud', 1, 0], p5_0: ['crystal', 3, 2], p5_2: ['stone', 4, 1], p5_6: ['plant', 1, 0], p5_7: ['plant', 1, 0] };
+function PM(o) {
+  if (o.pm) return o.pm; const n = o.n, b = PMAT[n];
+  if (b) return o.pm = { k: b[0], hp: b[1], mote: b[2], br: 1 };
+  const k = /^tree|^oak|^p3_8|^p5_9/.test(n) ? 'tree' : /^rock|^p5_4|^p5_8|^well|^p4_8|^p4_1/.test(n) ? 'stone' : /^lantern|^p5_5|^p4_6/.test(n) ? 'swing' : /^p4_9|^p5_1|^p5_10|^p4_5|^p4_0/.test(n) ? 'squish' : 'wood';
+  return o.pm = { k, hp: 0, mote: 0, br: 0 };
+}
+let debris = [];
+const MATSND = { wood: [900, .09, 140], straw: [2600, .07, 0], leaf: [3200, .05, 0], plant: [3000, .04, 0], clay: [1800, .07, 220], stone: [1500, .06, 90], twig: [2200, .05, 0], bone: [1300, .06, 160], sand: [700, .1, 0], cloud: [500, .12, 0], crystal: [4200, .08, 0], tree: [700, .08, 110], swing: [2400, .05, 0], squish: [400, .09, 70] };
+function crunch(mat, big) {   // 材質聲：濾波雜訊（木頭清脆、草沙沙、石頭短促）＋一點低頻悶響
+  if (!audio || meta.muted || audio.state !== 'running' || !noiseBuffer) return;
+  const M = MATSND[mat] || MATSND.wood, at = audio.currentTime, n = audio.createBufferSource(), bp = audio.createBiquadFilter(), g = audio.createGain();
+  n.buffer = noiseBuffer; n.playbackRate.value = rr(.9, 1.1); bp.type = 'bandpass'; bp.frequency.value = M[0] * rr(.85, 1.15); bp.Q.value = mat === 'crystal' ? 9 : 1.4;
+  const v = (big ? .5 : .26), d = M[1] * (big ? 2.2 : 1);
+  g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(.001, at + d);
+  n.connect(bp).connect(g).connect(sfxBus); n.start(at, rr(0, .5)); n.stop(at + d + .02);
+  if (M[2]) tone(M[2] * (big ? .7 : 1), big ? .18 : .08, big ? .22 : .1, 'sine', M[2] * .5);
+  if (big && mat === 'wood') sfx('slam', .28, 1.5);
+}
+function chips(o, n, power, dir, mode) {   // 從物件圖上切碎塊：mode 0 一般、1 葉子（慢慢飄）、2 只取底部小碎屑
+  const f = AT[o.n]; if (!f) return; const [fx_, fy_, w, h, ax, ay] = f, src = VAR[(o.rm || realmOf(o.x, o.y)).pal].atlas, flip = o.x % 2 > 1;
+  const cs = mode === 2 ? 2 : mode === 1 ? 3 : Math.max(3, Math.round(Math.min(w, h) / 4.2));   // 葉子用 3 像素小片，不要一塊一塊方的
+  const cells = [];
+  for (let py = 0; py < h; py += cs) for (let px = 0; px < w; px += cs) { if (mode === 1 && py > h * .55) continue; if (mode === 2 && py < h * .55) continue; cells.push([px, py]); }
+  for (let i = cells.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [cells[i], cells[j]] = [cells[j], cells[i]]; }
+  for (let i = 0; i < Math.min(n, cells.length); i++) {
+    const [px, py] = cells[i], cw = Math.min(cs, w - px), ch = Math.min(cs, h - py), lx = flip ? w - px - cw : px;
+    const wx = o.x + (lx + cw / 2 - w * ax) / U, z = (h * ay - py - ch / 2) / U, sp = (mode === 1 ? 30 : 70 + power * 50) * rr(.35, 1);
+    const a = dir + rr(-1.1, 1.1);
+    debris.push({ src, sx: fx_ + px, sy: fy_ + py, w: cw, h: ch, fl: flip, x: wx, y: o.y + rr(-2, 2), z: Math.max(0, z), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * .6, vz: mode === 1 ? rr(0, 30) : rr(35, 85) + power * 22, r: rr(0, 6), vr: rr(-14, 14) * (mode === 1 ? .3 : 1), t: 0, l: mode === 1 ? rr(2.4, 3.4) : rr(3, 4.2), leaf: mode === 1, rest: 0, ph: rr(0, 6) });
+  }
+  if (debris.length > 240) debris.splice(0, debris.length - 240);
+}
+function breakProp(o, power, dir) {
+  const m = PM(o); o.dead = 1; o.hitT = null;
+  chips(o, m.k === 'cloud' || m.k === 'sand' ? 10 : 26, power + 1, dir, 0);
+  for (let i = 0; i < (m.k === 'sand' || m.k === 'cloud' ? 12 : 6); i++) fx.push({ k: 'dust', x: o.x + rr(-6, 6), y: o.y + rr(-3, 3), vx: Math.cos(dir) * rr(10, 60) + rr(-30, 30), vy: rr(-14, 8), t: 0, l: rr(.4, .8) });
+  stop = Math.max(stop, .06); shake = Math.max(shake, .13); kickX += Math.cos(dir) * 3; kickY += Math.sin(dir) * 2; crunch(m.k, 1);
+  for (let i = 0; i < m.mote; i++) fx.push({ k: 'mote', x: o.x, y: o.y, z: 10, vx: rr(-60, 60), vy: rr(-40, 40), t: 0, l: 9 });
+  if (!R.broke) R.broke = 0; R.broke++;
+}
+function hitProp(o, power, dir) {
+  const m = PM(o); o.hitT = clock; o.hd = Math.cos(dir) >= 0 ? 1 : -1;
+  if (m.br) { o.php = (o.php == null ? m.hp : o.php) - power; if (o.php <= 0) return breakProp(o, power, dir); }
+  stop = Math.max(stop, .028); crunch(m.k, 0);
+  if (m.k === 'tree') chips(o, 9 + power * 4, 0, dir, 1);
+  else if (m.k === 'stone') { chips(o, 3 + power, power, dir, 2); for (let i = 0; i < 3; i++) fx.push({ k: 'spk', x: o.x - Math.cos(dir) * 4, y: o.y, z: 8 + rr(0, 8), vx: -Math.cos(dir) * rr(40, 110) + rr(-30, 30), vy: rr(-30, 30), t: 0, l: .18, c: i % 2 ? '#ffe2a8' : '#fff' }); }
+  else if (m.k !== 'swing' && m.k !== 'squish') chips(o, 2 + power, power * .5, dir, 2);
+}
+function hitEnv(cx, cy, rg, ang, arc, power, set) {   // 揮拳、技能的範圍打到的物件和草
+  visSegs().forEach(sg => {
+    sg.props.forEach(o => {
+      if (o.dead || o.hi || !AT[o.n] || (set && set.has(o))) return;
+      const pr = o.r || 5, dx = o.x - cx, dy = (o.y - cy) * 1.3, d = Math.hypot(dx, dy); if (d > rg + pr) return;
+      const a = Math.atan2(o.y - cy, o.x - cx), da = Math.abs(((a - ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da > arc && d > pr + 4) return;
+      if (set) set.add(o); hitProp(o, power, a);
+    });
+    for (const c of sg.grass) {
+      if (Math.abs(c.x - cx) > rg + 4 || c.cut > clock - 20) continue;
+      const dy = c.y - cy; if (Math.abs(dy) > rg * .7) continue;
+      const a = Math.atan2(dy, c.x - cx), da = Math.abs(((a - ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da > arc + .3) continue;
+      c.cut = clock; const f = AT[c.s]; if (!f) continue;
+      const src = VAR[(c.rm || realmOf(c.x, c.y)).pal].atlas;
+      for (let i = 0; i < 3; i++) { const cw = Math.max(2, f[2] / 3 | 0), px = i * cw; if (px >= f[2]) break; const sa = ang + rr(-.9, .9), sp = rr(40, 110);
+        debris.push({ src, sx: f[0] + px, sy: f[1], w: Math.min(cw, f[2] - px), h: Math.max(2, f[3] - 3), fl: false, x: c.x + (px - f[2] / 2) / U, y: c.y, z: 3, vx: Math.cos(sa) * sp, vy: Math.sin(sa) * sp * .5, vz: rr(50, 110), r: 0, vr: rr(-10, 10), t: 0, l: rr(1.4, 2.2), leaf: true, rest: 0, ph: rr(0, 6) }); }
+    }
+  });
+}
+function envSlam(e) {   // 怪物被打飛撞到東西：東西壞掉（或晃）、怪物多吃一下、停住
+  visSegs().forEach(sg => sg.props.forEach(o => {
+    if (o.dead || o.hi || !o.r || (e.slamO && e.slamO.has(o))) return;
+    if (Math.abs(o.x - e.x) > o.r + e.r + 2 || Math.abs(o.y - e.y) > o.r + 6) return;
+    (e.slamO || (e.slamO = new Set())).add(o); const dir = Math.atan2(e.vy, e.vx), m = PM(o);
+    if (m.br) breakProp(o, 2, dir); else { hitProp(o, 2, dir); e.vx *= -.35; e.vy *= -.35; }
+    if (e.hp > 0) dmgE(e, P.atk * .5, Math.cos(dir) * 40, Math.sin(dir) * 30, 'env');
+    stop = Math.max(stop, .07); shake = Math.max(shake, .16); sfx('hitH', .55, .8);
+    for (let i = 0; i < 5; i++) fx.push({ k: 'dust', x: e.x, y: e.y, vx: rr(-50, 50), vy: rr(-12, 8), t: 0, l: rr(.35, .6) });
+  }));
+}
+function upDebris(dt) {
+  for (const d of debris) {
+    d.t += dt; if (d.rest) continue;
+    if (d.leaf) { d.vz -= 120 * dt; d.vz = Math.max(d.vz, -38); d.vx *= Math.pow(.25, dt); d.vy *= Math.pow(.25, dt); d.x += Math.sin(d.t * 5 + d.ph) * 14 * dt; }
+    else d.vz -= 560 * dt;
+    d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.r += d.vr * dt;
+    if (d.z <= 0) { d.z = 0; if (d.leaf || Math.abs(d.vz) < 45) { d.rest = 1; d.vz = 0; d.r = Math.round(d.r / (Math.PI / 2)) * (Math.PI / 2); } else { d.vz = -d.vz * .34; d.vx *= .55; d.vy *= .55; d.vr *= .45; } }
+    d.y = bankClamp(d.x, d.y);
+  }
+  debris = debris.filter(d => d.t < d.l && d.x > cam - 60);
+}
+function drawDebris(d) {
+  const x = sx(d.x), y = sy(d.y), zz = Math.round(d.z * U), a = Math.min(1, (d.l - d.t) / .6);
+  if (x < -10 || x > CW + 10) return;
+  if (zz > 1) { ctx.globalAlpha = .18 * a; ctx.fillStyle = '#000'; ctx.fillRect(x - (d.w >> 1), y - 1, d.w, 1); }
+  ctx.globalAlpha = a; ctx.save(); ctx.translate(x, y - zz - d.h / 2); if (d.r) ctx.rotate(d.r); if (d.fl) ctx.scale(-1, 1);
+  ctx.drawImage(d.src, d.sx, d.sy, d.w, d.h, -d.w / 2 | 0, -d.h / 2 | 0, d.w, d.h); ctx.restore(); ctx.globalAlpha = 1;
 }
 function lampFlame(x, y, s) {
   const fl = Math.sin(clock * 13 + s) > .2 ? 1 : 0;
@@ -2775,7 +2901,9 @@ function drawGrass(c, t) {
   let bend = reduce ? 0 : windAt(c.x, t);
   const push = o => { const dx = c.x - o.x, dy = (c.y - o.y) * 1.6, d = Math.hypot(dx, dy); if (d < 15) bend += (15 - d) / 15 * 7 * (dx < 0 ? -1 : 1); };
   if (P) push(P); for (let i = 0; i < ents.length && i < 12; i++) if (!ents[i].z || ents[i].z < 4) push(ents[i]);
-  const [fx_, fy_, w, h] = f, x0 = Math.round(x - w / 2), y0 = y - h;
+  let [fx_, fy_, w, h] = f;
+  if (c.cut > clock - 20) { const e = clock - c.cut, g = e < 18 ? 0 : (e - 18) / 2, keep = Math.max(3, Math.round(h * (.22 + .78 * g * g))); fy_ += h - keep; h = keep; }   // 被打到的草：剩一截，20 秒後慢慢長回來
+  const x0 = Math.round(x - w / 2), y0 = y - h;
   if (c.f) { ctx.save(); ctx.translate(x * 2, 0); ctx.scale(-1, 1); bend = -bend; }
   for (let r = 0; r < h; r += 3) { const k = 1 - r / h, off = Math.round(bend * k * k), rh = Math.min(3, h - r); ctx.drawImage(src, fx_, fy_ + r, w, rh, x0 + off, y0 + r, w, rh); }
   if (c.f) ctx.restore();
@@ -2947,6 +3075,7 @@ function renderScene(bl, ss, t) {
   ents.forEach(e => list.push({ y: e.y, f: () => drawEnemy(e, t) }));
   shots.forEach(s => { if (s.k === 'root') list.push({ y: s.y, f: () => drawRoot(s) }); if (s.k === 'fall' && s.t < s.w) list.push({ y: s.y, f: () => { const p = s.t / s.w; spr('leaf' + ((Math.floor(s.t * 14) + s.f) & 7), sx(s.x) + Math.round(Math.sin(s.t * 9 + s.f) * 4), sy(s.y) - Math.round((1 - p) * 150) - 4, false, IM.atlas); } }); });
   fx.forEach(f => { if (f.k === 'mdie') list.push({ y: f.y, f: () => drawMdie(f) }); });
+  for (const d of debris) list.push({ y: d.y - .2, f: () => drawDebris(d) });
   if (P) list.push({ y: P.y + (P.skT > 0 ? 60 : .1), f: () => { drawHero(); drawSlash(); } });   // 放技能時主角畫在怪物前面，動作不被擋
   list.sort((a, b) => a.y - b.y).forEach(o => o.f());
   cloudShadows(realm(bl.a).cloud * (1 - bl.t) + realm(bl.b).cloud * bl.t, t);
@@ -3367,7 +3496,7 @@ function die() {
 }
 // 回到上一個營火：生命回滿、能力保留，營火之後的戰鬥區和敵人重來
 function respawn() {
-  const cp = R.cp;traces.length=0;fx=[];shake=stop=0;P.dashCD=P.comboT=P.shield=0;
+  const cp = R.cp;traces.length=0;fx=[];debris=[];shake=stop=0;P.dashCD=P.comboT=P.shield=0;
   Object.values(segs).forEach(sg => { sg.ar.forEach(a => { if (a.x > cp.x - 60) { a.done = false; a.on = false; a.q = []; } }); sg.roam.forEach(r => { if (r.x > cp.x - 60) r.used = false; }); });
   ents = []; shots = []; lock = null; R.bt = 0;
   P.hp = P.max; P.x = cp.x; P.y = cp.y; P.vx = P.vy = 0; P.inv = 1.2; P.sk = 0; P.atkT = 0; P.dashT = 0; P.hurtT = 0;
