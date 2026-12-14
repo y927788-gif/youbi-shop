@@ -345,6 +345,7 @@ svg.px{shape-rendering:crispEdges}
 #skcall b{position:relative;font-size:20px;letter-spacing:.5em;text-indent:.5em;color:#eafffb;text-shadow:2px 2px #0b2a28,0 0 10px #7ff3e0;animation:callTxt .9s cubic-bezier(.2,.8,.2,1) both}
 @keyframes callBar{0%{transform:skewY(-4deg) scaleX(0)}15%{transform:skewY(-4deg) scaleX(1)}85%{opacity:1}100%{opacity:0}}
 @keyframes callTxt{0%{transform:translateX(-60px);opacity:0;letter-spacing:1.2em}20%{transform:none;opacity:1;letter-spacing:.5em}85%{opacity:1}100%{transform:translateX(30px);opacity:0}}
+#upd{position:fixed;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 62px);transform:translateX(-50%);z-index:60;padding:4px 14px;border:6px solid transparent;border-image:var(--f-dark) 3 fill/6px;color:#ffe07a;font-size:13px;white-space:nowrap;animation:updIn .35s cubic-bezier(.2,.8,.2,1)}@keyframes updIn{from{translate:0 -24px;opacity:0}}
 #toast{position:fixed;left:50%;bottom:max(130px,22vh);transform:translateX(-50%);padding:4px 14px;border:6px solid transparent;border-image:var(--f-dark) 3 fill/6px;color:#f7e9c8;font-size:13px;white-space:nowrap;pointer-events:none;animation:toast 1.4s cubic-bezier(.2,.8,.2,1) forwards;z-index:6}
 @keyframes toast{0%{transform:translate(-50%,10px);opacity:0}12%{transform:translate(-50%,0);opacity:1}80%{opacity:1}100%{opacity:0}}
 /* 全域按鈕動態：按下縮、放開彈；點擊位置的像素漣漪與火花 */
@@ -471,7 +472,7 @@ button:disabled:active{animation:no .3s cubic-bezier(.2,.8,.2,1)}
 <div id="learn" hidden><div class="lk"><svg class="px" viewBox="0 0 16 16"><path fill="#1f1410" d="M4 2h8v1h1v1h1v5h1v3h-1v1h-1v1h-1v2H5v-2H4v-1H3v-2H2V6h1V4h1z"/><path fill="#f3d2a8" d="M5 3h6v1h1v1h1v4h1v2h-1v1h-1v1h-1v2H6v-2H5v-1H4V9H3V6h1V4h1z"/><path fill="#c98f62" d="M7 4h1v4H7zM9 4h1v4H9zM11 5h1v3h-1zM4 9h3v1H4zM6 13h5v1H6z"/></svg><span><small>習得</small><b>揮拳</b></span></div><p id="learnTip"></p></div>
 <div id="veil"></div>
 <div id="skcall" hidden><i></i><b id="skcallN">疾風連拳</b></div>
-<div id="toast" hidden></div>
+<div id="toast" hidden></div><button id="upd" hidden>有新版本・點一下更新</button>
 <div id="fxl" aria-hidden="true"></div>
 <script>
 {
@@ -591,7 +592,21 @@ function cloudPush() {   // 最多 20 秒傳一次（伺服器每小時 120 次�
   if (!CLOUD.on || CLOUD.tm) return;
   CLOUD.tm = setTimeout(cloudSend, Math.max(4000, 20000 - (Date.now() - CLOUD.last)));
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && CLOUD.tm) cloudSend(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && CLOUD.tm) cloudSend(); else if (!document.hidden) checkUpdate(); });
+// 版本檢查：加到主畫面的網頁 App 回到前景時不會重新載入，會一直卡在舊版。打包時寫 version.txt，回到前景時比對；
+// 在標題畫面就直接換新版，遊戲中跳一顆「有新版本」讓玩家自己選時機（存檔都在 localStorage，不會掉）
+const BUILD = '7526ddfb42';
+let updAt = 0;
+async function checkUpdate() {
+  if (!/^https?:$/.test(location.protocol) || !/\/qianjie\/?$/.test(location.pathname) || Date.now() - updAt < 30000) return; updAt = Date.now();
+  try {
+    const v = (await (await fetch(location.pathname + 'version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
+    if (!/^[0-9a-f]{10}$/.test(v) || v === BUILD || new URLSearchParams(location.search).get('v') === v) return;   // 已經用這個版本號重新載入過還是不一樣（快取還沒換）：不要一直重整
+    const go = () => { try { saveMeta(); } catch (e) {} location.replace(location.pathname + '?v=' + v); };
+    if (S === 'title') go(); else { const b = $('#upd'); b.hidden = false; b.onclick = go; }
+  } catch (e) {}
+}
+setTimeout(checkUpdate, 2500);
 function realm(k) { return REALMS[((k % REALMS.length) + REALMS.length) % REALMS.length]; }
 function has(id) { return !!(R && R.pw[id]); }
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
