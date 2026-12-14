@@ -923,7 +923,7 @@ function dmgE(e, d, kx, ky, src) {
   e.shakeT = hs + .04; e.redT = .26; if (crit) slowT = Math.max(slowT, .1);
   if (!e.boss && !e.air) { e.kbT = .12 + .08 * w; e.kbV = 1; }   // 擊退滑行：這段時間不聽 AI 控制，摩擦減速並拖出塵土
   shake = Math.max(shake, .05 * w * (crit ? 1.6 : 1)); zPulse = Math.min(.085, zPulse + .02 * w);
-  if (bl) fx.push({ k: 'vfx', n: 'sk', x: e.x - Math.cos(a) * 2, y: e.y, z: e.z + 14, t: 0, l: .16, s: .75 + .2 * w, add: 1, a: a + rr(-.5, .5), fl: Math.cos(a) < 0 });   // 刀命中：沿揮刀方向的一道刀光
+  if (bl) fx.push({ k: 'vfx', n: 'sk', x: e.x - Math.cos(a) * 2, y: e.y, z: e.z + 14, t: 0, l: .16, s: .75 + .2 * w, add: 1, a: vang(a) + rr(-.5, .5), fl: Math.cos(a) < 0 });   // 刀命中：沿揮刀方向的一道刀光
   for (let i = 0; i < (crit ? 10 : 5); i++) fx.push({ k: 'spk', x: e.x, y: e.y, z: e.z + 8 + rr(-3, 3), vx: rr(-130, 130) + kx * .4, vy: rr(-80, 80) + ky * .4, t: 0, l: .25, c: crit ? '#fff3c4' : '#ffffff' });
   fx.push({ k: 'hit', x: e.x, y: e.y, z: e.z + 9, t: 0, l: .14, a: Math.atan2(ky, kx), big: crit });
   if (e.hp <= 0) killE(e);
@@ -958,10 +958,11 @@ function useSkill() {
 }
 function upSkill(dt) {   // 0～.12 衝刺貼近 → .12～.5 六連擊（每 .063 秒一下）→ .56 升龍終結
   const el = (SKT - P.skT) / SKS; P.skT -= dt; P.vx = P.vy = 0;
-  if (P.skTgt && P.skTgt.hp > 0 && el < .5) P.ang = Math.atan2(P.skTgt.y - P.y, P.skTgt.x - P.x);
+  if (P.skTgt && P.skTgt.hp > 0 && el < .5) { P.ang = Math.atan2(P.skTgt.y - P.y, P.skTgt.x - P.x); const c = Math.cos(P.ang); if (Math.abs(c) > .3 && Math.sign(c) !== P.face) P.face = Math.sign(c); }   // 敵人跑到另一邊：轉身，動作和特效同方向
   const ca = Math.cos(P.ang), sa = Math.sin(P.ang), mul = wep().mul;
+  const f0 = P.face > 0 ? 0 : Math.PI, va = f0 + clamp(((P.ang - f0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.55, .55), cv = Math.cos(va), sv = Math.sin(va);   // 技能動作只有側面：特效方向夾在出拳方向 ±30° 內，不會往正上／正下噴
   if ((P.gT = (P.gT || 0) + 1) % 2 === 0) fx.push({ k: 'ghost', x: P.x, y: P.y, t: 0, l: .2, n: heroFrame(), f: P.face < 0 });
-  if (el < .12) { const near = P.skTgt && P.skTgt.hp > 0 && dist2(P.skTgt, P) < 22; if (!near) { P.x += ca * 400 / SKS * dt; P.y += sa * 300 / SKS * dt; } if (Math.random() < .7) fx.push({ k: 'dust', x: P.x - ca * 6, y: P.y, vx: -ca * rr(30, 80), vy: rr(-8, 4), t: 0, l: .35 }); }
+  if (el < .12) { const near = P.skTgt && P.skTgt.hp > 0 && dist2(P.skTgt, P) < 22; if (!near) { P.x += ca * 400 / SKS * dt; P.y += sa * 300 / SKS * dt; } if (Math.random() < .7) fx.push({ k: 'dust', x: P.x - cv * 6, y: P.y, vx: -cv * rr(30, 80), vy: rr(-8, 4), t: 0, l: .35 }); }
   else if (el < .5) {
     const n = Math.min(6, Math.floor((el - .12) / .063) + 1);
     while (P.skHit < n) {
@@ -969,18 +970,18 @@ function upSkill(dt) {   // 0～.12 衝刺貼近 → .12～.5 六連擊（每 .0
       sfx(blade() ? 'swingB' : 'swingF', .35, 1.3 + P.skHit * .05);
       ents.forEach(e => { const d = dist2(e, P); if (d > 34 + e.r || e.under) return; const a = Math.atan2(e.y - P.y, e.x - P.x), da = Math.abs(((a - P.ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da > 1.3 && d > e.r + 6) return; dmgE(e, P.atk * .75 * mul, ca * 40, sa * 30, 'skf'); });
       hitEnv(P.x, P.y, 36, P.ang, 1.3, 1, null);
-      for (let i = 0; i < 4; i++) fx.push({ k: 'spk', x: P.x + ca * 24, y: P.y + sa * 8, z: 16 + rr(-4, 6), vx: ca * rr(80, 160) + rr(-40, 40), vy: rr(-50, 50), t: 0, l: .22, c: i % 2 ? '#7ff3e0' : '#d8fff8' });
-      fx.push({ k: 'vfx', n: blade() ? 'sl' : 'bw', x: P.x + ca * 26, y: P.y + sa * 8, z: 16 + rr(-5, 5), t: 0, l: .1, s: .42, add: 1, a: P.ang + rr(-.6, .6), fl: ca < 0 });
+      for (let i = 0; i < 4; i++) fx.push({ k: 'spk', x: P.x + cv * 24, y: P.y + sv * 8, z: 16 + rr(-4, 6), vx: cv * rr(80, 160) + rr(-40, 40), vy: rr(-50, 50), t: 0, l: .22, c: i % 2 ? '#7ff3e0' : '#d8fff8' });
+      fx.push({ k: 'vfx', n: blade() ? 'sl' : 'bw', x: P.x + cv * 26, y: P.y + sv * 8, z: 16 + rr(-5, 5), t: 0, l: .1, s: .42, add: 1, a: vang(va) + rr(-.35, .35), fl: cv < 0 });
     }
   } else if (!P.skFin && el >= .56) {
     P.skFin = 1; shake = Math.max(shake, .34); stop = Math.max(stop, .12); slowT = Math.max(slowT, .22); flashT = Math.max(flashT, .035); zPulse = Math.min(.12, zPulse + .08);
-    sfx('hitH', .9, .85); sfx('slam', .6, 1.2); ring(P.x + ca * 16, P.y, '#7ff3e0', 52); ring(P.x + ca * 16, P.y, '#fff3c4', 30);
-    fx.push({ k: 'pillar', x: P.x + ca * 16, y: P.y + sa * 6, t: 0, l: .45 });
+    sfx('hitH', .9, .85); sfx('slam', .6, 1.2); ring(P.x + cv * 16, P.y, '#7ff3e0', 52); ring(P.x + cv * 16, P.y, '#fff3c4', 30);
+    fx.push({ k: 'pillar', x: P.x + cv * 9, y: P.y + sv * 4, t: 0, l: .45 });   // 光柱從拳頭正下方衝上去
     hitEnv(P.x, P.y, 52, P.ang, 1.6, 4, null);
     ents.forEach(e => { const d = dist2(e, P); if (d > 46 + e.r || e.under) return; const a = Math.atan2(e.y - P.y, e.x - P.x), da = Math.abs(((a - P.ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da > 1.5 && d > e.r + 8) return;
       dmgE(e, P.atk * 3.2 * mul, ca * 120, sa * 60, 'skill'); if (e.hp > 0 && !e.boss && !AIRM[e.type]) { e.air = 1; e.vzA = 340; e.z = Math.max(e.z, 1); e.kbT = 0; } if (R.cnt.i > 0 && e.hp > 0) e.frz = R.full === 'i' ? 2.5 : 1.5; });
     if (R.cnt.g > 0) shots.push({ k: 'wave', x: P.x, y: P.y, vx: ca * 340, vy: sa * 340, r: R.full === 'g' ? 30 : 20, dmg: (30 + P.atk * 2.5) * (R.full === 'g' ? 2 : 1), p: 1, l: .9, t: 0, hitSet: new Set() });
-    for (let i = 0; i < 18; i++) fx.push({ k: 'spk', x: P.x + ca * 16 + rr(-6, 6), y: P.y, z: rr(10, 50), vx: rr(-60, 60), vy: rr(-30, 30), t: 0, l: rr(.35, .6), c: i % 3 ? '#7ff3e0' : '#fff3c4' });
+    for (let i = 0; i < 18; i++) fx.push({ k: 'spk', x: P.x + cv * 16 + rr(-6, 6), y: P.y, z: rr(10, 50), vx: rr(-60, 60), vy: rr(-30, 30), t: 0, l: rr(.35, .6), c: i % 3 ? '#7ff3e0' : '#fff3c4' });
   }
   P.x = clamp(P.x, cam + 8, lock ? lock.x + Math.min(W - 8, lock.boss ? 462 : W) : 1e9); P.y = bankClamp(P.x, P.y); mesaPush(P, P.r); P.y = bankClamp(P.x, P.y);
   if (P.skT <= 0) { P.skT = 0; P.readyT = 1.4; }
@@ -1059,7 +1060,7 @@ function upPlayer(dt) {
   inp.aP = 0;
   if (inp.sP) { if (!skOn()) lockNudge(); else if (P.sk >= 100) useSkill(); else { const b = $('#skbtn'); b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); } }
   inp.sP = 0;
-  if (P.atkT > 0 && Math.abs(Math.cos(P.ang)) > .2) P.face = Math.sign(Math.cos(P.ang)); else if (P.atkT <= 0 && Math.abs(P.dx) > .2) P.face = Math.sign(P.dx);
+  if (P.skT > 0) { } else if (P.atkT > 0 && Math.abs(Math.cos(P.ang)) > .2) P.face = Math.sign(Math.cos(P.ang)); else if (P.atkT <= 0 && Math.abs(P.dx) > .2) P.face = Math.sign(P.dx);   // 剛按技能那一格不要被搖桿方向轉回去
   if (P.atkT > 0) {
     const tot = ATKT(P.combo), el = tot - P.atkT;
     P.atkT -= dt;
@@ -2888,9 +2889,10 @@ function drawShots() {
   });
 }
 // 逐幀特效：k=0→1 播完一組；add=發光疊加（lighter）；sy 壓扁貼地
+const vang = a => Math.cos(a) < 0 ? Math.PI - a : a;   // 朝左的特效：換成朝右的鏡像角度，再交給 fxSpr 翻面
 function fxSpr(n, k, x, y, s, a, add, al, flip, sy) {
   const c = AN.vfx[n]; if (!c) return; const f = AT['fx_' + n + Math.min(c - 1, Math.floor(clamp(k, 0, .999) * c))]; if (!f) return;
-  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); if (a) ctx.rotate(a); ctx.scale((flip ? -1 : 1) * s, s * (sy || 1));
+  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale((flip ? -1 : 1) * s, s * (sy || 1)); if (a) ctx.rotate(a);   // 先翻面再轉：翻面時 a 是「朝右版本」的角度（呼叫端用 vang() 換算），刀光不會反向
   if (add) ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al == null ? 1 : Math.max(0, al);
   ctx.drawImage(IM.atlas, f[0], f[1], f[2], f[3], -f[2] / 2, -f[3] / 2, f[2], f[3]); ctx.restore();
 }
@@ -4042,7 +4044,7 @@ document.querySelectorAll('#pads .btn').forEach(b => {
   const place = () => { st.style.setProperty('--sx', bx + 'px'); st.style.setProperty('--sy', by + 'px'); };
   const mv = e => {
     const r0 = R0(); let dx = e.clientX - bx, dy = e.clientY - by; let m = Math.hypot(dx, dy);
-    if (m > r0) { const ex = m - r0; bx += dx / m * ex; by += dy / m * ex; place(); dx = e.clientX - bx; dy = e.clientY - by; m = r0; }   // 拖出圈外：底座跟著手指走，反方向一拉馬上轉向
+    if (m > r0) { dx = dx / m * r0; dy = dy / m * r0; m = r0; }   // 底座固定在按下的位置（使用者：不要跟著拖，不然要拖回去）：手指拉多遠都只算方向，搖桿頭停在圈邊
     kn.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
     const n = Math.min(1, m / (r0 * .75)); inp.jx = m ? dx / m * n : 0; inp.jy = m ? dy / m * n : 0;
   };
