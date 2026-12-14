@@ -3588,13 +3588,13 @@ const WEPS = [   // 武器：之後再陸續加
 /* 防具：帽子戴在頭上（5 視角圖層＋每格頭頂位置）；衣服之後整套重畫；護符、戒指只給數值。fx：hp 生命、def 減傷、spd 移動、dcd 衝刺冷卻、gain 光點、crit 爆擊 */
 const SLOTS = [['wep', '武器', 'ic_fist'], ['head', '頭', 'ic_cap'], ['body', '身', 'ic_tunic'], ['feet', '腳', 'ic_boots'], ['amu', '護符', 'ic_amulet'], ['ring', '戒指', 'ic_ring']];
 const GEAR = [
-  { id: 'cap0', slot: 'head', n: '舊布帽', r: '初始', c: 0, ic: 'ic_cap', fx: { hp: 15 }, st: [['生命', '+15']], d: '洗到褪色的布帽，縫線歪歪的，戴上去意外地安心。' },
+  { id: 'cap0', slot: 'head', n: '舊布帽', r: '普通', c: 60, ic: 'ic_cap', fx: { hp: 15 }, st: [['生命', '+15']], d: '洗到褪色的布帽，縫線歪歪的，戴上去意外地安心。' },
   { id: 'tun0', slot: 'body', n: '旅人布衣', r: '普通', c: 90, ic: 'ic_tunic', fx: { def: .06 }, st: [['受到傷害', '-6%']], d: '厚帆布縫的短衣，肩膀加了一層，擋得住一點爪子。' },
   { id: 'boot0', slot: 'feet', n: '皮靴', r: '普通', c: 70, ic: 'ic_boots', fx: { spd: .06, dcd: .08 }, st: [['移動', '+6%'], ['衝刺冷卻', '-8%']], d: '鞋底磨得剛好，跑起來腳步輕，衝刺收得也快。' },
   { id: 'amu0', slot: 'amu', n: '營火護符', r: '普通', c: 120, ic: 'ic_amulet', fx: { gain: .1 }, st: [['帶回光點', '+10%']], d: '包著一小塊營火餘燼的琥珀，光點會往它身上靠。' },
   { id: 'ring0', slot: 'ring', n: '銅戒', r: '普通', c: 100, ic: 'ic_ring', fx: { crit: .05 }, st: [['爆擊率', '+5%']], d: '樸素的銅戒，握拳時剛好卡在指節上。' }
 ];
-function gearInit() { if (!meta.gear) meta.gear = { own: { cap0: 1 }, eq: { head: 'cap0' } }; return meta.gear; }   // 舊布帽是初始裝備：新玩家和舊存檔一進來就戴著（使用者：看不到帽子）
+function gearInit() { if (!meta.gear) meta.gear = { own: {}, eq: {}, v: 2 }; if (!meta.gear.v) { meta.gear = { own: {}, eq: {}, v: 2 }; } return meta.gear; }   // 裝備都要用光點買（使用者：要付費）；v59 白送的帽子收回
 function gearFx(k) { gearInit(); const g = meta.gear.eq; if (!g) return 0; let v = 0; for (const s in g) { const it = GEAR.find(x => x.id === g[s]); if (it && it.fx[k]) v += it.fx[k]; } return v; }
 const blade = () => (meta.wep || 'fist') === 'rust';
 const ATKT = c => blade() ? (c === 2 ? .34 : .25) : (c === 2 ? .3 : .22);   // 每一擊的總時間
@@ -4063,7 +4063,7 @@ $('#eqBtn').onclick=()=>{const G=gearMeta();
     meta.wep=w.id;}
   else{const w=GEAR.find(x=>x.id===eqSel);
     if(G.eq[eqSlot]===w.id){gearApply(()=>{delete G.eq[eqSlot];});tone(520,.06,.06,'square',380);}
-    else{if(!G.own[w.id]){if(meta.emb<w.c)return;meta.emb-=w.c;G.own[w.id]=1;chime([523,659,784,1046]);}else chime([660,880]);gearApply(()=>{G.eq[eqSlot]=w.id;});}}   // 買了直接穿上；再按一次是卸下
+    else{if(!G.own[w.id]){if(meta.emb<w.c)return;meta.emb-=w.c;G.own[w.id]=1;G.v=2;chime([523,659,784,1046]);}else chime([660,880]);gearApply(()=>{G.eq[eqSlot]=w.id;});}}   // 買了直接穿上；再按一次是卸下
   storeCamp(false);renderWeps();renderUps();renderStats();renderCampSide();
   const sb=document.querySelector('.gs[data-s="'+eqSlot+'"]');if(sb){sb.classList.add('pop');const r=sb.getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/2);}};
 document.querySelector('.ctabs').onclick = e => { const b = e.target.closest('button[data-t]'); if (b) campTab(b.dataset.t); };
