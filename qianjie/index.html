@@ -614,7 +614,7 @@ function cloudPush() {   // 最多 20 秒傳一次（伺服器每小時 120 次�
 document.addEventListener('visibilitychange', () => { if (document.hidden && CLOUD.tm) cloudSend(); else if (!document.hidden) checkUpdate(); });
 // 版本檢查：加到主畫面的網頁 App 回到前景時不會重新載入，會一直卡在舊版。打包時寫 version.txt，回到前景時比對；
 // 在標題畫面就直接換新版，遊戲中跳一顆「有新版本」讓玩家自己選時機（存檔都在 localStorage，不會掉）
-const BUILD = '5d1e942d21';
+const BUILD = '3e9fbcf80a';
 let updAt = 0;
 async function checkUpdate() {
   if (!/^https?:$/.test(location.protocol) || !/\/qianjie\/?$/.test(location.pathname) || Date.now() - updAt < 30000) return; updAt = Date.now();
@@ -739,6 +739,7 @@ function newRun(resuming=false) {
   R = { k: 0, kills: 0, emb: 0, pw: {}, cnt: { g: 0, i: 0 }, full: null, rr: meta.rr, pulse: 6, bt: 0, cp: { x: 105, y: 203 } };   // 死了就在上一個營火復活
   P = { x: 105, y: 203, r: 6, vx: 0, vy: 0, face: 1, ang: 0, hp: mx, max: mx, atk: atkFor(), spd: spdFor(), inv: 0, atkT: 0, combo: 0, comboT: 0, hitSet: new Set(), dashT: 0, dashCD: 0, dashSet: new Set(), dx: 1, dy: 0, sk: 0, shield: 0, hurtT: 0, runD: 0 };
   segs = {}; ents = []; shots = []; fx = []; debris = []; drops = []; SWD = []; lock = null; cam = 0; camY = camYFor(P.y);
+  ZS.done = -1; ZS.sw = null; ZS.v++; zG.length = 0;
   initAmb();
 }
 // 一段路：三個戰鬥區 → 守門魔王 → 營火 → 不知不覺走進下一個世界（邊界在下一段的起點）
@@ -760,26 +761,27 @@ function getSeg(k) {
     const h = hash(x * 1.7), y0 = ymin(x), y = y0 + 6 + hash(x * 3.1) * (ymax(x) - y0 - 14), pc = pathC(x);
     if (Math.abs(y - pc) < pathW(x) + 9) continue;
     const pick = (arr, s) => arr[Math.floor(hash(x * s) * arr.length)];
-    let n, r = 0;
-    const wp = realmOf(x, y).pal;
-    if (wp >= 3) {   // 流沙遺跡、浮空群島、星夜荒原：各自的道具
-      const pool = WPROPS[wp]; if (!pool || !pool.length) continue;
-      n = pick(pool, 5.9); const hh = AT[n][3];
-      if (inArena(x) && hh >= 40) continue;
-      r = hh >= 55 ? 8 : hh >= 40 ? 6 : 0;
-      props.push({ x, y, n, r, ph: hash(x) * 6 }); continue;
-    }
-    if (inArena(x)) { if (h < .45) n = pick(DECOR, 5.3); else continue; }
-    else if (h < .17) { n = pick(['tree0', 'tree1', 'tree2'], 5.1); r = 7; }
-    else if (h < .31) { n = pick(['bush0', 'bush1', 'bush2', 'bush3'], 5.2); r = 6; }
-    else if (h < .41) { n = pick(['rock0', 'rock1', 'rock2', 'rock3', 'rock4'], 5.4); r = 6; }
-    else if (h < .48) { n = pick(['stump0', 'stump1', 'log0', 'log1', 'log2'], 5.5); r = 6; }
-    else if (h < .53) { n = pick(['hay0', 'hay1'], 5.6); r = 7; }
-    else if (h < .57) { n = pick(['fence0', 'fence1'], 5.7); r = 5; }
-    else if (h < .6) { n = pick(['sign0', 'sign1'], 5.8); r = 3; }
-    else if (h < .625) { n = pick(['barrel0', 'cart', 'well'], 5.9); r = 9; }
-    else n = pick(DECOR, 6.1);
-    props.push({ x, y, n, r, ph: hash(x) * 6 });
+    const kindOf = wp => {
+      if (wp >= 3) {   // 流沙遺跡、浮空群島、星夜荒原：各自的道具
+        const pool = WPROPS[wp]; if (!pool || !pool.length) return null;
+        const n = pick(pool, 5.9), hh = AT[n][3];
+        if (inArena(x) && hh >= 40) return null;
+        return [n, hh >= 55 ? 8 : hh >= 40 ? 6 : 0];
+      }
+      if (inArena(x)) return h < .45 ? [pick(DECOR, 5.3), 0] : null;
+      if (h < .17) return [pick(['tree0', 'tree1', 'tree2'], 5.1), 7];
+      if (h < .31) return [pick(['bush0', 'bush1', 'bush2', 'bush3'], 5.2), 6];
+      if (h < .41) return [pick(['rock0', 'rock1', 'rock2', 'rock3', 'rock4'], 5.4), 6];
+      if (h < .48) return [pick(['stump0', 'stump1', 'log0', 'log1', 'log2'], 5.5), 6];
+      if (h < .53) return [pick(['hay0', 'hay1'], 5.6), 7];
+      if (h < .57) return [pick(['fence0', 'fence1'], 5.7), 5];
+      if (h < .6) return [pick(['sign0', 'sign1'], 5.8), 3];
+      if (h < .625) return [pick(['barrel0', 'cart', 'well'], 5.9), 9];
+      return [pick(DECOR, 6.1), 0];
+    };
+    const kz = zk(x), ka = kindOf(realm(kz >= 0 ? kz : baseR(x)).pal); if (!ka) continue;
+    if (kz >= 0) { const kb = kindOf(realm(kz + 1).pal); if (!kb) continue; props.push({ x, y, n: ka[0], r: ka[1], ph: hash(x) * 6, zk: kz, na: ka[0], ra: ka[1], nb: kb[0], rb: kb[1] }); }   // 交替區：兩個世界各一個樣子
+    else props.push({ x, y, n: ka[0], r: ka[1], ph: hash(x) * 6 });
   }
   // 大橡樹：樹冠很大，人走到後面時樹冠會變半透明
   for (let x = b + 140 + hash(b) * 120; x < b + SEG - 120; x += 240 + hash(x * 1.9) * 260) {
@@ -804,16 +806,16 @@ function getSeg(k) {
   const puddles = [];
   for (let x = b + 120 + hash(b * 2.1) * 100; x < b + SEG - 60; x += 118 + hash(x * 3.7) * 125) {
     const onPath = hash(x * 1.1) < .45, y = onPath ? pathC(x) + (hash(x * 2.9) - .5) * pathW(x) : ymin(x) + 14 + hash(x * 5.1) * (ymax(x) - ymin(x) - 26);
-    if(realmOf(x,y).pal===3&&hash(x)>.2)continue;
+    { const kz = zk(x); if ((realm(kz >= 0 ? kz : baseR(x)).pal === 3 || (kz >= 0 && realm(kz + 1).pal === 3)) && hash(x) > .2) continue; }
     puddles.push({ x, y, rx: 9 + hash(x * 6.3) * 12, ry: 4 + hash(x * 7.7) * 4, ph: hash(x) * 9, c: null });
   }
   const inMesa = (x, y, pad) => mesas.some(m => ((x - m.x) / (m.rx + pad)) ** 2 + ((y - m.y) / (m.ry + pad)) ** 2 < 1);
   // 打得壞的雜物：戰鬥區邊緣和路旁一小堆一小堆（木桶、草堆、木箱、陶罐…依世界換），打架時會被波及
   const CLUT = { 0: ['barrel0', 'hay0', 'hay1', 'p3_6', 'p3_2', 'fence0'], 1: ['barrel0', 'hay1', 'p3_6', 'p3_2', 'fence1'], 2: ['barrel0', 'p3_6', 'p3_2', 'hay0'], 3: ['p3_2', 'p3_6', 'p3_1', 'p3_5', 'p3_7'], 4: ['p4_7', 'p4_3', 'p3_2', 'p3_6'], 5: ['p5_0', 'p5_2', 'p3_2', 'p3_6'] };
   const clutAt = (cx, n, sd) => { for (let i = 0; i < n; i++) { const x = cx + (hash(sd + i * 3.7) - .5) * 70, side = hash(sd + i * 5.3) < .5, pc = pathC(x), pw = pathW(x);
-    const y = side ? Math.max(ymin(x) + 12, pc - pw - 10 - hash(sd + i) * 24) : Math.min(ymax(x) - 8, pc + pw + 10 + hash(sd + i) * 24), pool = CLUT[realmOf(x, y).pal] || CLUT[0];
-    const nm = pool[Math.floor(hash(sd * 1.7 + i * 9.1) * pool.length)]; if (!AT[nm] || inMesa(x, y, 10) || onBridge(x) || props.some(o => o.r && Math.abs(o.x - x) < o.r + 10 && Math.abs(o.y - y) < 10)) continue;
-    props.push({ x, y, n: nm, r: 6, ph: hash(x) * 6, cl: 1 }); } };
+    const y = side ? Math.max(ymin(x) + 12, pc - pw - 10 - hash(sd + i) * 24) : Math.min(ymax(x) - 8, pc + pw + 10 + hash(sd + i) * 24), kz = zk(x), pool = CLUT[realm(kz >= 0 ? kz : baseR(x)).pal] || CLUT[0], r0 = hash(sd * 1.7 + i * 9.1);
+    const nm = pool[Math.floor(r0 * pool.length)], pB = kz >= 0 ? CLUT[realm(kz + 1).pal] || CLUT[0] : null, nb = pB ? pB[Math.floor(r0 * pB.length)] : null; if (!AT[nm] || (pB && !AT[nb]) || inMesa(x, y, 10) || onBridge(x) || props.some(o => o.r && Math.abs(o.x - x) < o.r + 10 && Math.abs(o.y - y) < 10)) continue;
+    props.push(pB ? { x, y, n: nm, r: 6, ph: hash(x) * 6, cl: 1, zk: kz, na: nm, ra: 6, nb, rb: 6 } : { x, y, n: nm, r: 6, ph: hash(x) * 6, cl: 1 }); } };
   all.forEach((a, i) => { clutAt(a.x + 40, 3, a.x * .013 + 1); clutAt(a.x + W - 60, 3, a.x * .017 + 2); });
   for (let x = b + 380; x < b + SEG - 300; x += 330 + hash(x * 4.1) * 160) if (!inArena(x) && !(x > b + 3040 && x < b + 3340)) clutAt(x, 2 + (hash(x) * 2 | 0), x * .011);
   for (let i = props.length - 1; i >= 0; i--) if (!props[i].hi && inMesa(props[i].x, props[i].y, 8)) props.splice(i, 1);
@@ -2187,20 +2189,139 @@ function upPlay(dt) {
   if (R.full === 'i') { R.pulse -= dt; if (R.pulse <= 0) { R.pulse = 6; ring(P.x, P.y, '#8fd6ff', 80); ents.forEach(e => { if (dist2(e, P) < 80) e.frz = 1.5; }); } }
 }
 
-/* ---------- 世界怎麼換：不是一條交界線 ----------
-   兩個世界之間有一段很長的過渡區（約 5 個畫面寬）。過渡區裡每一塊地、每一棵樹、每一段河岸
-   用「位置」決定屬於哪個世界：越往前，屬於下一個世界的比例越高，而且是一叢一叢地混進來。
-   地面在還沒進畫面前就烘好、物件的樣子由位置固定，所以畫面裡看到的東西永遠不會當場變色，
-   走著走著回頭一想，才發現已經換季了。光線和天色則跟著鏡頭位置慢慢過渡，像時間在流逝。 */
+/* ---------- 世界怎麼換：一陣風從前方掃過來 ----------
+   兩個世界之間有一段交替區（從營火前開始，約兩個畫面寬）。還沒走到之前，整區都還是原本的世界；
+   走過營火、踏進下一段路的那一刻，一道參差的風線從畫面右邊掃到左邊（約 1.1 秒）：
+   地面、河水、河岸、上方樹林整片換成下一個世界，樹叢被吹散成葉片再長回新的樣子，
+   空中的花粉被吹走、換成落葉或雪，光線和天色同時跟著換。走過去就不會再變回來；
+   死掉回到營火時，交替區回到原狀，下一次出發再看一次。 */
+const ZL = 780, ZTRIG = 340, ZDUR = 1.1;
+let ZS = { done: -1, sw: null, v: 0, fr: null };
+const ZROWS = new Float32Array(Math.ceil((CH + 12) / 3) + 2);
+function zoneAt(wx) { const kk = Math.floor((wx - (SEG - 300)) / SEG), x0 = kk * SEG + SEG - 300; return { kk, x0, u: (wx - x0) / ZL }; }
+const zk = x => { const z = zoneAt(x); return z.kk >= 0 && z.u < 1 ? z.kk : -1; };              // 在第幾個交替區（不在就是 -1）
+const baseR = x => { const z = zoneAt(x); return z.kk < 0 ? 0 : z.u >= 1 ? z.kk + 1 : z.kk; };   // 生成時用：交替區內算原本的世界
+const frontAt = ys => { const f = ZS.fr; return f.xs[clamp(Math.round((ys + 6) / 3), 0, f.n - 1)]; };
 function blendAt(wx) {
-  const L=SEG,Z0=L-300,ZL=1550;
-  const kk = Math.floor((wx - Z0) / L), u = (wx - (kk * L + Z0)) / ZL;
-  if (kk < 0) return { a: 0, b: 0, t: 0 };
-  if (u >= 1 || u < 0) return { a: kk + 1, b: kk + 1, t: 0 };
-  return { a: kk, b: kk + 1, t: u * u * (3 - 2 * u) };
+  const z = zoneAt(wx);
+  if (z.kk < 0) return { a: 0, b: 0, t: 0 };
+  if (z.u >= 1) return { a: z.kk + 1, b: z.kk + 1, t: 0 };
+  const fr = ZS.fr;
+  const t = fr && fr.k === z.kk ? (wx * U - CX > frontAt(CH * .55) ? 1 : 0) : z.kk <= ZS.done ? 1 : 0;
+  return { a: z.kk, b: z.kk + 1, t };
 }
-// 某個物件屬於哪個世界：位置固定 → 結果固定
-function realmOf(x, y) { const bl = blendAt(x); return realm(bl.t > 0 && hash(x * 7.7 + y * 1.3) < bl.t ? bl.b : bl.a); }
+// 某個東西現在屬於哪個世界：風線經過了沒有（用它在畫面上的位置比對參差的風線）
+function realmOf(x, y) {
+  const z = zoneAt(x);
+  if (z.kk < 0) return realm(0);
+  if (z.u >= 1) return realm(z.kk + 1);
+  const fr = ZS.fr;
+  if (fr && fr.k === z.kk) return realm(x * U - CX > frontAt(y * U - CY) ? z.kk + 1 : z.kk);
+  return realm(z.kk <= ZS.done ? z.kk + 1 : z.kk);
+}
+const rmC = o => { if (o.rv !== ZS.v || !o.rm) { o.rv = ZS.v; o.rm = realmOf(o.x, o.y); } return o.rm; };
+// 光線、天上飄的東西：風線掃過的那 1.1 秒裡一起換（色調則是風線兩邊各自的）
+function camBlend() {
+  const s = ZS.sw;
+  if (s) { const p = clamp(s.p * 1.2 - .1, 0, 1); return { a: s.k, b: s.k + 1, t: p * p * (3 - 2 * p) }; }
+  return blendAt(cam + W / 2);
+}
+function chunkZone(ci) {
+  const a = zk(ci * CHW / U), b = zk((ci + 1) * CHW / U - .01);
+  return a >= 0 ? a : b >= 0 ? b : null;
+}
+const chunkKey = ci => { const kk = chunkZone(ci); return kk != null && kk <= ZS.done ? ci + .5 : ci; };
+function zoneReady(k) {
+  for (let ci = Math.floor(CX / CHW); ci <= Math.floor((CX + CW) / CHW) + 1; ci++) if (chunkZone(ci) === k && !chunks.has(ci + .5)) return false;
+  return true;
+}
+function zoneFront() {
+  let k = -1, fw = 0, mv = false;
+  if (ZS.sw) { const s = ZS.sw, p = clamp(s.p, 0, 1), e = p < .5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p); k = s.k; fw = s.xs + (s.xe - s.xs) * e; mv = true; }
+  else { const z = zoneAt(cam + W); if (z.kk >= 0 && z.u < 1 && z.kk <= ZS.done && z.x0 + 80 > cam) { k = z.kk; fw = z.x0 + 36; } }
+  if (k < 0) return null;
+  const n = ZROWS.length, base = fw * U - CX, tt = mv ? clock * 1.7 : 0;
+  let mn = 1e9, mx = -1e9;
+  for (let i = 0; i < n; i++) {
+    const y = -6 + i * 3, x = Math.round(base + (vnoise(y * .019 + k * 5.3, tt) - .5) * 64 + (vnoise(y * .1 + 9, k + tt * 2.6) - .5) * 14 + (CH * .5 - y) * .14);
+    ZROWS[i] = x; if (x < mn) mn = x; if (x > mx) mx = x;
+  }
+  return { k, xs: ZROWS, n, min: mn, max: mx, mv, p: ZS.sw ? ZS.sw.p : 1 };
+}
+function startSweep(k) {
+  ZS.sw = { k, p: 0, xs: cam + W + 64, xe: cam - 80 }; ZS.v++;
+  zG.length = 0; whoosh();
+}
+function zoneTick(dt) {
+  const cc = cam + W * .5, z = zoneAt(cc), ink = z.kk >= 0 && z.u < 1, cur = ink ? z.kk : z.kk + 1;
+  if (cur - 1 > ZS.done) { ZS.done = cur - 1; if (ZS.sw && ZS.sw.k <= ZS.done) ZS.sw = null; ZS.v++; }   // 已經走過的交替區
+  if ((!ink || cc < z.x0 + ZTRIG - 40) && (ZS.done >= cur || (ZS.sw && ZS.sw.k >= cur))) { ZS.done = cur - 1; ZS.sw = null; ZS.v++; }   // 回到營火：還原
+  if (ZS.sw) { ZS.sw.p += dt / ZDUR; ZS.v++; if (ZS.sw.p >= 1) { ZS.done = Math.max(ZS.done, ZS.sw.k); ZS.sw = null; } }
+  else if (ink && z.kk > ZS.done && cc >= z.x0 + ZTRIG) {
+    if (reduce || cc > z.x0 + ZTRIG + 260) { ZS.done = z.kk; ZS.v++; }
+    else if (zoneReady(z.kk) || cc > z.x0 + ZTRIG + 90) startSweep(z.kk);
+  }
+  ZS.fr = zoneFront();
+  if (ZS.fr && ZS.fr.mv && !reduce) {   // 風線上捲起來的：下一個世界的花瓣、落葉、雪、沙
+    const rb = realm(ZS.fr.k + 1), n = Math.min(14, Math.round(dt * 340 * Math.sin(Math.PI * clamp(ZS.fr.p, 0, 1)) + Math.random()));
+    for (let i = 0; i < n; i++) { const j = Math.floor(Math.random() * ZS.fr.n), x = ZS.fr.xs[j], y = -6 + j * 3; if (x < -10 || x > CW + 10) continue; zG.push({ x: x + rr(-3, 9), y, vx: -rr(260, 640), vy: rr(-46, 18), t: 0, l: rr(.3, .75), p: rb.fly && Math.random() < .3 ? 'fly' : rb.petal && Math.random() < .4 ? 'petal' : rb.p, s: rr(0, 6) }); }
+  }
+}
+// 風線本身：前緣一條很淡的壓暗（像一陣風把草壓下去），不打光
+function zoneEdge() {
+  const fr = ZS.fr; if (!fr || !fr.mv || reduce || fr.max < -40 || fr.min > CW + 40) return;
+  const k = Math.sin(Math.PI * clamp(fr.p, 0, 1));
+  for (const [w, a] of [[30, .035], [18, .045], [8, .055]]) { ctx.fillStyle = 'rgba(8,14,4,' + a * k + ')'; for (let i = 0; i < fr.n; i++) ctx.fillRect(fr.xs[i] - w, -6 + i * 3, w, 3); }
+}
+let zG = [];
+function zoneGust(dt) {
+  if (!zG.length) return;
+  for (const g of zG) {
+    g.t += dt; g.x += g.vx * dt; g.y += g.vy * dt; g.vx *= Math.pow(.25, dt); g.vy += 20 * dt;
+    const k = g.t / g.l; if (k >= 1) continue;
+    const a = (k < .15 ? k / .15 : 1 - (k - .15) / .85) * .95, X = Math.round(g.x), Y = Math.round(g.y), L = Math.min(6, Math.round(-g.vx / 110));
+    ctx.globalAlpha = a;
+    if (g.p === 'snow') { ctx.fillStyle = '#ffffff'; ctx.fillRect(X, Y, 1 + L, 1); ctx.fillRect(X + 1, Y - 1, 1, 1); }
+    else if (g.p === 'leaf') { ctx.fillStyle = ['#e0782a', '#c8471c', '#f0b040'][Math.floor(g.s * 7) % 3]; const fl = Math.floor(clock * 12 + g.s) % 3; ctx.fillRect(X, Y, fl === 1 ? 1 : 3, 2); }
+    else if (g.p === 'petal') { ctx.fillStyle = ['#ffd6e6', '#ffffff', '#fff0b0'][Math.floor(g.s * 7) % 3]; ctx.fillRect(X, Y, 2, Math.floor(clock * 10 + g.s) % 2 ? 1 : 2); }
+    else if (g.p === 'sand') { ctx.fillStyle = '#fff2cf'; ctx.fillRect(X, Y, 3 + L, 1); }
+    else if (g.p === 'star') { ctx.fillStyle = '#f6caff'; ctx.fillRect(X, Y, 3, 1); ctx.fillRect(X + 1, Y - 1, 1, 3); }
+    else if (g.p === 'fly') { ctx.fillStyle = '#eaffaa'; ctx.fillRect(X, Y, 1, 1); }
+    else { ctx.fillStyle = '#fffbe6'; ctx.fillRect(X, Y, 1 + (L >> 1), 1); }
+  }
+  ctx.globalAlpha = 1;
+  zG = zG.filter(g => g.t < g.l);
+}
+function whoosh() {   // 一陣風從右耳吹到左耳，中段一聲很輕的高音
+  if (!audio || meta.muted || audio.state !== 'running' || !noiseBuffer) return;
+  const at = audio.currentTime, d = ZDUR + .4, n = audio.createBufferSource(), bp = audio.createBiquadFilter(), g = audio.createGain(), pn = audio.createStereoPanner ? audio.createStereoPanner() : null;
+  n.buffer = noiseBuffer; n.loop = true; bp.type = 'bandpass'; bp.Q.value = .8;
+  bp.frequency.setValueAtTime(360, at); bp.frequency.exponentialRampToValueAtTime(1500, at + d * .42); bp.frequency.exponentialRampToValueAtTime(420, at + d);
+  g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.3, at + d * .4); g.gain.exponentialRampToValueAtTime(.001, at + d);
+  let out = n.connect(bp).connect(g); if (pn) { pn.pan.setValueAtTime(.7, at); pn.pan.linearRampToValueAtTime(-.7, at + d); out = out.connect(pn); } out.connect(sfxBus);
+  n.start(at); n.stop(at + d + .05);
+  tone(1175, .7, .035, 'sine', 1568, .42); tone(1568, .8, .025, 'sine', 1760, .55);
+}
+// 交替區的物件：風線經過時舊的樣子被吹散成碎片，新的樣子從地面彈出來
+function zMorph(o) {
+  if (o.zk === undefined) o.zk = zk(o.x);
+  if (o.zk < 0) return;
+  const b = realmOf(o.x, o.y) === realm(o.zk + 1);
+  if (b === o.isB) return;
+  if (o.isB !== undefined && ZS.sw && !o.dead && !reduce) {
+    const x = sx(o.x);
+    if (x > -50 && x < CW + 50) {
+      o.rm = realm(b ? o.zk : o.zk + 1); o.rv = -1;
+      const m = PM(o), n0 = debris.length;
+      if (m.k === 'tree') chips(o, o.n === 'oak' ? 12 : 7, 0, Math.PI, 1); else chips(o, m.k === 'stone' ? 3 : 4, .3, Math.PI, 2);
+      for (let i = n0; i < debris.length; i++) { debris[i].vx -= rr(60, 150); debris[i].vz += rr(10, 40); }
+      o.mt = clock;
+    }
+  }
+  o.isB = b;
+  if (o.na) { o.n = b ? o.nb : o.na; o.r = b ? o.rb : o.ra; o.pm = null; }
+  o.rv = -1;
+}
 
 /* ---------- drawing: ground chunks（草地＋草叢＋小路＋上方樹林＋河岸，每 480 像素一塊，進畫面前就烘好） ---------- */
 const CHW = 480, GH = Math.ceil(WH * U) + 6, chunks = new Map();
@@ -2217,9 +2338,10 @@ function chunk(ci,lazy=false){
   if(step.done)baking.delete(ci);
   return step.value;
 }
-function* bake(ci) {
-  let c = chunks.get(ci);
-  if (c) { chunks.delete(ci); chunks.set(ci, c); return c; }
+function* bake(key) {   // key 是 ci（交替區用原本的世界）或 ci+.5（交替區用下一個世界）
+  let c = chunks.get(key);
+  if (c) { chunks.delete(key); chunks.set(key, c); return c; }
+  const ci = Math.floor(key), vb = key !== ci;
   const cg = mkc(CHW, GH), g = cg.getContext('2d'), id = g.createImageData(CHW, GH), o = id.data;
   const bh = IM.bank.height + 40, ck = mkc(CHW, bh), kg = ck.getContext('2d'), kd = kg.createImageData(CHW, bh), ko = kd.data;
   const cm = mkc(CHW, bh), mg = cm.getContext('2d'), md = mg.createImageData(CHW, bh), mo = md.data;
@@ -2228,7 +2350,7 @@ function* bake(ci) {
   const x0=ci*CHW,by0=BANKY()-20,ty0=TOPY();
   const pcs = [], pws = [], PA = [], PB = [], TT = [];
   const CB = [], CHt = [];
-  for (let x = 0; x < CHW; x++) { const wx = (x0 + x) / U, bl = blendAt(wx); pcs.push(pathC(wx) * U); pws.push(pathW(wx) * U); PA.push(realm(bl.a).pal); PB.push(realm(bl.b).pal); TT.push(bl.t); CB.push(Math.round(topEdge(wx) * U)); CHt.push(Math.round(cliffPx(wx))); }
+  for (let x = 0; x < CHW; x++) { const wx = (x0 + x) / U, kz = zk(wx), ri = kz >= 0 ? kz + (vb ? 1 : 0) : baseR(wx); pcs.push(pathC(wx) * U); pws.push(pathW(wx) * U); PA.push(realm(ri).pal); PB.push(realm(ri).pal); TT.push(0); CB.push(Math.round(topEdge(wx) * U)); CHt.push(Math.round(cliffPx(wx))); }
   // 低頻雜訊每 4 像素算一次再內插，手機上烘一塊地面不會卡
   const gw = CHW / 4 + 2, gh = Math.ceil(GH / 4) + 2, NZ = new Float32Array(gw * gh), DV = new Float32Array(gw * gh), EN = new Float32Array(gw * gh), MX = new Float32Array(gw * gh);
   for (let gy = 0; gy < gh; gy++){if(gy%24===0)yield;for (let gx = 0; gx < gw; gx++) {
@@ -2279,28 +2401,59 @@ function* bake(ci) {
         if(tile%2)u=Bp.w-1-u;
         if(tile%4!==0&&br<35&&u>157&&u<213)u=40+Math.abs(u-185);
         const jb=((br*Bp.w)+u)*4; if (Bp.d[jb + 3]) { ko[ib] = Bp.d[jb]; ko[ib + 1] = Bp.d[jb + 1]; ko[ib + 2] = Bp.d[jb + 2]; ko[ib + 3] = 255; } }
-      if (br >= WROW - 5) { if (pal !== PA[x]) mo[ib + 3] = 255; else ao[ib + 3] = 255; }
+      if (br >= WROW - 5) { if (pal !== PA[0]) mo[ib + 3] = 255; else ao[ib + 3] = 255; }
     }
   }
   }
   g.putImageData(id, 0, 0); kg.putImageData(kd, 0, 0); mg.putImageData(md, 0, 0); ag.putImageData(ad, 0, 0);
   for (let n = 0; n < 220; n++) { const x = Math.floor(h2(ci * 3, n) * CHW), y = Math.floor(h2(n * 2, ci) * GH); if (palAt(x, y) !== 1 || (y < CB[x] && y > CB[x] - CHt[x] - 4)) continue; g.fillStyle = ['#c8471c', '#e0782a', '#f0b040', '#9a3414'][n % 4]; g.fillRect(x, y, 2, 1); if (n % 3 === 0) g.fillRect(x + 1, y + 1, 1, 1); }
   let mixed = false, pa = PA[0], pb = PA[0];
-  for (let x = 0; x < CHW; x++) { if (TT[x] > 0) { mixed = true; pb = PB[x]; } if (PA[x] !== pa && !mixed) pa = PA[x]; }
+  for (let x = 0; x < CHW; x++) if (PA[x] !== pa) { mixed = true; pb = PA[x]; }
   c = { g: cg, bank: ck, wm: mixed ? cm : null, wa: ca, pa, pb };
-  chunks.set(ci, c);
-  if (chunks.size > 12) chunks.delete(chunks.keys().next().value);
+  chunks.set(key, c);
+  if (chunks.size > 18) chunks.delete(chunks.keys().next().value);
   return c;
 }
 const wtmp = mkc(CHW, 200), wtx = wtmp.getContext('2d');
-function drawGround() {
-  for (let ci = Math.floor(CX / CHW); ci * CHW < CX + CW; ci++) ctx.drawImage(chunk(ci).g, ci * CHW - CX, -CY);
+// 每一塊地面：依交替區的狀態畫原本的、下一個世界的，或兩個都畫、中間用參差的風線切開
+function forChunks(fn) {
+  const fr = ZS.fr;
+  for (let ci = Math.floor(CX / CHW); ci * CHW < CX + CW; ci++) {
+    const cx = ci * CHW - CX, kk = chunkZone(ci);
+    if (kk == null || !fr || fr.k !== kk) { fn(chunk(chunkKey(ci)), cx, ci); continue; }
+    if (fr.min >= cx + CHW) { fn(chunk(ci), cx, ci); continue; }
+    if (fr.max <= cx) { fn(chunk(ci + .5), cx, ci); continue; }
+    fn(chunk(ci), cx, ci);
+    ctx.save(); frontPath(true); ctx.clip();
+    fn(chunk(ci + .5), cx, ci); ctx.restore();
+  }
 }
-function warmChunks() {   // 閒置時先烘好前方的地面
+function frontPath(right) {   // 風線（像素階梯）右邊或左邊的區域
+  const fr = ZS.fr, X = right ? CW + 20 : -20; ctx.beginPath(); ctx.moveTo(X, -6);
+  for (let i = 0; i < fr.n; i++) { const y = -6 + i * 3; ctx.lineTo(fr.xs[i], y); ctx.lineTo(fr.xs[i], y + 3); }
+  ctx.lineTo(X, -6 + fr.n * 3); ctx.closePath();
+}
+function drawGround() {
+  forChunks((c, cx) => ctx.drawImage(c.g, cx, -CY));
+  const fr = ZS.fr; if (!fr || !fr.mv || reduce) return;
+  // 風線前緣不是一刀切：下一個世界的地面一小塊一小塊先被吹進來（每兩格畫面換一次位置）
+  const q = Math.floor(clock * 30);
+  for (let i = 0; i < fr.n; i++) {
+    const y = -6 + i * 3; if (y < -3 || y > CH) continue;
+    for (let j = 0; j < 3; j++) {
+      const h = h2(i * 7 + j, q + fr.k * 31); if (h < .25) continue;
+      const s = h > .8 ? 3 : 2, x = Math.round(fr.xs[i] - 2 - h2(q, i * 3 + j) * (10 + j * 9)), ci = Math.floor((x + CX) / CHW), c = chunkZone(ci) === fr.k && chunks.get(ci + .5);
+      if (c && x > -4 && x < CW) ctx.drawImage(c.g, x + CX - ci * CHW, y + CY + (j % 2), s, s, x, y + (j % 2), s, s);
+    }
+  }
+}
+function warmChunks() {   // 閒置時先烘好前方的地面；快到交替區時，下一個世界的地面也先烘好
   if (!VAR.length) return;
-  const first=S==='title'?0:Math.floor((CX+CW)/CHW);
-  for(const k of baking.keys())if(k<first-1||k>first+3)baking.delete(k);
-  for(let ci=first;ci<=first+2;ci++)if(!chunks.has(ci)){chunk(ci,true);break;}
+  const c0 = Math.floor(CX / CHW), first = S === 'title' ? 0 : Math.floor((CX + CW) / CHW), want = [];
+  for (let ci = c0; ci <= first + 2; ci++) { const kk = chunkZone(ci); if (kk != null && kk > ZS.done) want.push(ci + .5); }
+  for (let ci = first; ci <= first + 2; ci++) want.push(chunkKey(ci));
+  for (const k of baking.keys()) if (k < c0 - 1 || k > first + 3) baking.delete(k);
+  for (const k of want) if (!chunks.has(k)) { chunk(k, true); break; }
 }
 // 流動的水：水紋往左捲動，只從彎彎的岸線以下露出來；有一部分已經是下一個世界的水
 function drawWater(t) {
@@ -2313,14 +2466,10 @@ function drawWater(t) {
     wtx.globalCompositeOperation = 'destination-in'; wtx.drawImage(mask, 0, 0); wtx.globalCompositeOperation = 'source-over';
     ctx.drawImage(wtmp, 0, 0, CHW, bh, cx, by, CHW, bh);
   };
-  for (let ci = Math.floor(CX / CHW); ci * CHW < CX + CW; ci++) {
-    const c = chunk(ci), cx = ci * CHW - CX;
-    layer(c, c.pa, c.wa, cx, ci);
-    if (c.wm) layer(c, c.pb, c.wm, cx, ci);
-  }
+  forChunks((c, cx, ci) => { layer(c, c.pa, c.wa, cx, ci); if (c.wm) layer(c, c.pb, c.wm, cx, ci); });
   if (!reduce) { ctx.fillStyle = 'rgba(240,255,252,.75)'; for (let i = 0; i < 16; i++) { const k = (t * .7 + hash(i)) % 1, x = ((hash(i * 3) * CW * 1.3 - (CX + off)) % CW + CW) % CW, wxp = (x + CX) / U, y = by + 20 + bankOff(wxp) + WROW + 4 + hash(i * 7) * 22; if (k < .5) ctx.fillRect(Math.round(x), Math.round(y), k < .25 ? 3 : 2, 1); } }
   if (!reduce) for (let x = 0; x < CW; x += 2) { const wx = (x + CX) / U, f = Math.sin((x + CX) * .21 + t * 3.1) + Math.sin((x + CX) * .057 - t * 1.7); if (f < .9) continue; ctx.fillStyle = f > 1.4 ? 'rgba(255,255,255,.85)' : 'rgba(225,245,250,.6)'; ctx.fillRect(x, by + 20 + bankOff(wx) + WROW - 2 + Math.round(Math.sin(t * 2 + x * .1)), 2, 1); }
-  for (let ci = Math.floor(CX / CHW); ci * CHW < CX + CW; ci++) ctx.drawImage(chunk(ci).bank, ci * CHW - CX, by);
+  forChunks((c, cx) => ctx.drawImage(c.bank, cx, by));
 }
 function cloudShadows(amt, t) {
   if (amt < .005 || reduce) return;
@@ -2334,6 +2483,7 @@ function cloudShadows(amt, t) {
 /* ---------- 物件與角色 ---------- */
 function drawProp(o) {
   if (o.dead) return;
+  zMorph(o);
   const x = sx(o.x), y = sy(o.y), f = AT[o.n];
   if (!f || x < -f[2] || x > CW + f[2] || y < -10 || y - f[3] > CH) return;
   const wob = o.hitT != null ? Math.exp(-(clock - o.hitT) * 7) : 0;
@@ -2344,10 +2494,15 @@ function drawProp(o) {
     ctx.save(); ctx.translate(x + jx, y); ctx.rotate(ang); ctx.scale(1 + sq * .6, 1 - sq); ctx.translate(-x, -y);
     drawProp0(o, x, y, f); ctx.restore(); return;
   }
+  const ge = o.mt != null ? (clock - o.mt) / .46 : 1;
+  if (ge < 1) {   // 換了世界：從地面彈出來，先被風壓向左再站直
+    const e = Math.max(0, ge), sy_ = .3 + .7 * (1 + 2.2 * Math.pow(e - 1, 3) + 1.2 * Math.pow(e - 1, 2)), sx_ = 1 + (1 - sy_) * .35, ang = -.16 * (1 - e) * (1 - e);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(sx_, sy_); ctx.translate(-x, -y); drawProp0(o, x, y, f); ctx.restore(); return;
+  }
   drawProp0(o, x, y, f);
 }
 function drawProp0(o, x, y, f) {
-  const rm = o.rm || (o.rm = realmOf(o.x, o.y));
+  const rm = rmC(o);
   const src = VAR[rm.pal].atlas;
   if (rm.pal === 2 && !o.r && DECOR.includes(o.n)) return;
   if (o.n === 'oak') shadow(x + 6, y - 2, 46, 13, .26); else if (o.r || o.hi) shadow(x + 2, y - 1, f[2] * .42, Math.max(3, f[2] * .14), .22);
@@ -2428,7 +2583,7 @@ function hitEnv(cx, cy, rg, ang, arc, power, set) {   // 揮拳、技能的範�
       const dy = c.y - cy; if (Math.abs(dy) > rg * .7) continue;
       const a = Math.atan2(dy, c.x - cx), da = Math.abs(((a - ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (da > arc + .3) continue;
       c.cut = clock; const f = AT[c.s]; if (!f) continue;
-      const src = VAR[(c.rm || realmOf(c.x, c.y)).pal].atlas;
+      const src = VAR[rmC(c).pal].atlas;
       for (let i = 0; i < 3; i++) { const cw = Math.max(2, f[2] / 3 | 0), px = i * cw; if (px >= f[2]) break; const sa = ang + rr(-.9, .9), sp = rr(40, 110);
         debris.push({ src, sx: f[0] + px, sy: f[1], w: Math.min(cw, f[2] - px), h: Math.max(2, f[3] - 3), fl: false, x: c.x + (px - f[2] / 2) / U, y: c.y, z: 3, vx: Math.cos(sa) * sp, vy: Math.sin(sa) * sp * .5, vz: rr(50, 110), r: 0, vr: rr(-10, 10), t: 0, l: rr(1.4, 2.2), leaf: true, rest: 0, ph: rr(0, 6) }); }
     }
@@ -2502,7 +2657,7 @@ function campCrystal(c) { return { x: c.x + 34, y: c.y - 6 }; }
 function drawCamp(c) {
   const x = sx(c.x), y = sy(c.y);
   if (x < -180 || x > CW + 180) return;
-  const rm = c.rm || (c.rm = realmOf(c.x, c.y)), w = rm.pal % 6, cf = CAMPFX[w], t = clock, a = AT['camp' + w];
+  const rm = c.rm || (c.rm = realm(Math.floor(c.x / SEG))), w = rm.pal % 6, cf = CAMPFX[w], t = clock, a = AT['camp' + w];
   const bob = cf.amb === 'sky' ? Math.round(Math.sin(t * 1.4) * 2) : 0;
   shadeBase(x + 10, y + 8, a[2] * .55, 12, .35);
   spr('camp' + w, x, y + bob, false, IM.atlas);
@@ -3423,10 +3578,14 @@ function barrier() {
 const darkOf = rm => rm.dark ? rm.dark.match(/[\d.]+/g).map(Number) : [0, 0, 0, 0];
 function grade(bl) {
   const A = realm(bl.a), B = realm(bl.b), t = bl.t;
+  const tone1 = (rm, w) => { if (w <= .001) return; ctx.globalAlpha = w; ctx.globalCompositeOperation = rm.grade[0]; ctx.fillStyle = rm.grade[1]; ctx.fillRect(0, 0, CW, CH); };
+  const sat1 = v => { if (v > .01) { ctx.globalAlpha = v; ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = 'hsl(90,100%,50%)'; ctx.fillRect(0, 0, CW, CH); } };
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  [[A, 1 - t], [B, t]].forEach(([rm, w]) => { if (w <= .001) return; ctx.globalAlpha = w; ctx.globalCompositeOperation = rm.grade[0]; ctx.fillStyle = rm.grade[1]; ctx.fillRect(0, 0, CW, CH); });
-  const sat = A.sat * (1 - t) + B.sat * t;
-  if (sat > .01) { ctx.globalAlpha = sat; ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = 'hsl(90,100%,50%)'; ctx.fillRect(0, 0, CW, CH); }
+  if (ZS.fr && ZS.fr.mv) {   // 風線兩邊各是各的色調：還沒被吹到的地方仍是原本的光
+    const ra = realm(ZS.fr.k), rb = realm(ZS.fr.k + 1);
+    ctx.save(); frontPath(false); ctx.clip(); tone1(ra, 1); sat1(ra.sat); ctx.restore();
+    ctx.save(); frontPath(true); ctx.clip(); tone1(rb, 1); sat1(rb.sat); ctx.restore();
+  } else { tone1(A, 1 - t); tone1(B, t); sat1(A.sat * (1 - t) + B.sat * t); }
   ctx.restore();
   const da = darkOf(A), db = darkOf(B), d = da.map((v, i) => v + (db[i] - v) * t), lit = frameLamps.length ? d[3] / .3 : 0;
   if (d[3] < .01) return;
@@ -3444,8 +3603,10 @@ function windAt(x, t) { const g = Math.sin(x * .006 - t * .9); return Math.sin(t
 function drawGrass(c, t) {
   const x = sx(c.x), y = sy(c.y), f = AT[c.s];
   if (x < -20 || x > CW + 20 || y < 0 || y - f[3] > CH) return;
-  const rm = c.rm || (c.rm = realmOf(c.x, c.y)), src = VAR[rm.pal].atlas;
+  const rm = rmC(c), src = VAR[rm.pal].atlas;
+  if (c.pr !== rm) { if (c.pr && ZS.sw) c.mt = clock; c.pr = rm; }
   let bend = reduce ? 0 : windAt(c.x, t);
+  if (c.mt != null && clock - c.mt < 1.4 && !reduce) { const e = clock - c.mt; bend -= 11 * Math.exp(-e * 3.6) * Math.cos(e * 8); }   // 風線掃過：整片草先被壓向左，再彈回來
   const push = o => { const dx = c.x - o.x, dy = (c.y - o.y) * 1.6, d = Math.hypot(dx, dy); if (d < 15) bend += (15 - d) / 15 * 7 * (dx < 0 ? -1 : 1); };
   if (P) push(P); for (let i = 0; i < ents.length && i < 12; i++) if (!ents[i].z || ents[i].z < 4) push(ents[i]);
   let [fx_, fy_, w, h] = f;
@@ -3501,8 +3662,11 @@ function haze(bl) {
   ctx.drawImage(hazeC, 0, 0);
 }
 function mesaCanvas(m) {
-  if (m.c) return m.c;
-  const rm = realmOf(m.x, m.y), V = VAR[rm.pal].px, rx = Math.round(m.rx * U), ry = Math.round(m.ry * U), h = m.h;
+  const rm = realmOf(m.x, m.y); m.cs = m.cs || {};
+  if (m.pp !== undefined && m.pp !== rm.pal && ZS.sw && !reduce) { for (let i = 0; i < 7; i++) fx.push({ k: 'dust', x: m.x + rr(-m.rx, m.rx) * .8, y: m.y + rr(-m.ry, m.ry) * .6, vx: -rr(40, 120), vy: rr(-14, 6), t: 0, l: rr(.4, .8) }); }
+  m.pp = rm.pal;
+  if (m.cs[rm.pal]) return m.cs[rm.pal];
+  const V = VAR[rm.pal].px, rx = Math.round(m.rx * U), ry = Math.round(m.ry * U), h = m.h;
   const w = rx * 2 + 8, Hh = ry * 2 + h + 16, c = mkc(w, Hh), g = c.getContext('2d'), id = g.createImageData(w, Hh), o = id.data;
   const cx = w / 2, cy = 6 + ry, wx0 = Math.round(m.x * U) - Math.round(cx), Rk = V.rock, Lp = V.lip, G = V.grass;
   const set = (i, a, j, f) => { o[i] = Math.min(255, a[j] * f); o[i + 1] = Math.min(255, a[j + 1] * f); o[i + 2] = Math.min(255, a[j + 2] * f); o[i + 3] = 255; };
@@ -3520,7 +3684,7 @@ function mesaCanvas(m) {
   // 台子上的小東西
   const dec = rm.pal === 2 ? ['rock3', 'bush2'] : ['bush0', 'flower0', 'bush3', 'flower1', 'rock3', 'mush0'];
   for (let k = 0; k < 1 + Math.floor(m.rx / 20); k++) { const n = dec[Math.floor(hash(m.x * 3 + k) * dec.length)], f = AT[n], px = Math.round(cx + (hash(m.x + k * 9) - .5) * rx * 1.1), py = Math.round(cy + (hash(m.y + k * 5) - .3) * ry * .8); g.drawImage(VAR[rm.pal].atlas, f[0], f[1], f[2], f[3], px - (f[2] >> 1), py - f[3], f[2], f[3]); }
-  m.c = c; m.ox = Math.round(cx); m.oy = cy + h + ry;
+  m.cs[rm.pal] = c; m.ox = Math.round(cx); m.oy = cy + h + ry;
   return c;
 }
 function drawMesa(m) {
@@ -3531,8 +3695,9 @@ function drawMesa(m) {
 }
 // 水窪：倒映天空，偶爾有漣漪；秋天漂著落葉，雪夜結冰
 function puddleCanvas(p) {
-  if (p.c) return p.c;
-  const rm = realmOf(p.x, p.y), rx = Math.round(p.rx * U), ry = Math.round(p.ry * U), c = mkc(rx * 2 + 2, ry * 2 + 2), g = c.getContext('2d');
+  const rm = realmOf(p.x, p.y); p.cs = p.cs || {};
+  if (p.cs[rm.pal]) { p.ice = rm.pal === 2; return p.cs[rm.pal]; }
+  const rx = Math.round(p.rx * U), ry = Math.round(p.ry * U), c = mkc(rx * 2 + 2, ry * 2 + 2), g = c.getContext('2d');
   const ice = rm.pal === 2, col = ice ? ['rgba(60,80,110,.35)', 'rgba(150,180,210,.8)', '#e4eef8'] : rm.pal === 1 ? ['rgba(40,24,6,.4)', 'rgba(70,90,100,.78)', '#c4d8e6'] : ['rgba(26,30,8,.4)', 'rgba(52,84,96,.78)', '#cfe8f4'];
   for (let y = -ry; y <= ry; y++) {
     const hw = Math.round(rx * Math.sqrt(1 - (y / (ry + .5)) ** 2) + (hash(p.x + y) - .5) * 3); if (hw <= 0) continue;
@@ -3541,7 +3706,7 @@ function puddleCanvas(p) {
   }
   g.fillStyle = col[2]; for (let i = 0; i < 3; i++) g.fillRect(Math.round(rx * (.4 + i * .25)), Math.round(ry * .6 + i), Math.round(rx * .35), 1);   // 天空的倒影
   if (rm.pal === 1) { g.fillStyle = '#d8702a'; g.fillRect(Math.round(rx * .7), ry, 3, 2); g.fillStyle = '#b84a1c'; g.fillRect(Math.round(rx * 1.2), ry + 2, 2, 1); }
-  p.c = c; p.ice = ice; return c;
+  p.cs[rm.pal] = c; p.ice = ice; return c;
 }
 function drawPuddles(ss, t) {
   ss.forEach(sg => sg.puddles.forEach(p => {
@@ -3613,6 +3778,7 @@ function threats(){
 function renderScene(bl, ss, t) {
   drawGround();
   drawWater(t);
+  zoneEdge();
   for(const sg of ss)drawCrossing(sg.k,t);
   drawPuddles(ss, t);
   trails(t);
@@ -3639,8 +3805,11 @@ function initAmb() { amb = []; for (let i = 0; i < 46; i++) amb.push({ x: rr(0, 
 function drawAmb(bl, dt) {
   if (reduce) return;
   const pickP = () => { const rm = realm(Math.random() < bl.t ? bl.b : bl.a); return rm.fly && Math.random() < rm.fly ? 'fly' : rm.petal && Math.random() < rm.petal ? 'petal' : rm.p; };
+  const fr = ZS.fr && ZS.fr.mv ? ZS.fr : null;
   amb.forEach(a => {
     if (!a.p) a.p = pickP();
+    if (fr && a.zk !== fr.k && a.x > frontAt(a.y)) { const rb = realm(fr.k + 1); a.zk = fr.k; a.p = rb.fly && Math.random() < rb.fly ? 'fly' : rb.petal && Math.random() < rb.petal ? 'petal' : rb.p; a.kx = -rr(160, 360); a.ky = rr(-40, 10); }   // 風線經過：被吹走，換成下一個世界的
+    if (a.kx) { a.x += a.kx * dt; a.y += a.ky * dt; const d = Math.pow(.04, dt); a.kx *= d; a.ky *= d; if (Math.abs(a.kx) < 4) a.kx = 0; }
     const p = a.p;
     if(p==='sand'||p==='star'){
       const star=p==='star';
@@ -3684,7 +3853,8 @@ function drawAmb(bl, dt) {
 function drawWorld(dt, live) {
   const t = clock;
   CX = Math.round(cam * U); CY = Math.round(camY * U);
-  const bl = blendAt(cam + W / 2), ss = visSegs();
+  zoneTick(dt);
+  const bl = camBlend(), ss = visSegs();
   frameHoles = []; frameLamps = [];
   if(P)frameHoles.push([sx(P.x),sy(P.y)-18,127,1]);
   for(const e of ents)frameHoles.push([sx(e.x),sy(e.y)-18,e.boss?101:44,.65]);
@@ -3692,14 +3862,14 @@ function drawWorld(dt, live) {
   fx.forEach(f => { if (f.k === 'ring') frameHoles.push([sx(f.x), sy(f.y), (f.r * .8 + 10) * U, .5 * (1 - f.t / f.l)]); if (f.k === 'mote') frameHoles.push([sx(f.x), sy(f.y) - 14, 20, .5]); });
   ss.forEach(sg => {
     const x = sx(sg.camp.x); if (x > -220 && x < CW + 220) { frameHoles.push([x, sy(sg.camp.y) - 12, 190 + Math.sin(t * 11) * 4, 1]); frameLamps.push([x + Math.round(50 * U) + 6, sy(sg.camp.y) - Math.round(4 * U) - AT.lantern[3] + 12, 60, .8]); }
-    sg.props.forEach(o => { if (o.lamp && (o.rm || (o.rm = realmOf(o.x, o.y))).lamps) { const x2 = sx(o.x); if (x2 > -80 && x2 < CW + 80) frameLamps.push([x2 + 6, sy(o.y) - AT.lantern[3] + 12, 70 + Math.sin(t * 9 + o.x) * 2, .85]); } });
+    sg.props.forEach(o => { if (o.lamp && rmC(o).lamps) { const x2 = sx(o.x); if (x2 > -80 && x2 < CW + 80) frameLamps.push([x2 + 6, sy(o.y) - AT.lantern[3] + 12, 70 + Math.sin(t * 9 + o.x) * 2, .85]); } });
   });
   if(ss[0].k>0&&cam-ss[0].b<120&&segs[ss[0].k-1])ss.unshift(segs[ss[0].k-1]);
   ctx = ctx0; renderScene(bl, ss, t);
   drawShots(); drawFx(realm(bl.t < .5 ? bl.a : bl.b));
   if (P && P.skT > 0 && S === 'play') { ctx.globalAlpha = .85; const hf0 = heroFrame(); spr(hf0, sx(P.x), sy(P.y), P.face < 0, VAR[0].atlas); drawHat(ctx, hf0, sx(P.x), sy(P.y), P.face < 0, VAR[0].atlas); ctx.globalAlpha = 1; }   // 技能特效之上再疊一次主角：光再亮也看得到招式
   drawBirds(bl, live || S === 'title' ? dt : 0, t);
-  drawAmb(bl,live?dt:0);drifting(bl,t);dreamMotes(bl,t);
+  drawAmb(bl,live?dt:0);zoneGust(dt);drifting(bl,t);dreamMotes(bl,t);
   drawForeground(bl, t);
   haze(bl);barrier();threats();
   if(live&&S==='play'){ovx.setTransform(1,0,0,1,0,0);ovx.clearRect(0,0,CW,CH);ctx=ovx;drawLowHp();drawCombo();ctx=ctx0;ovOn=true;}
@@ -4626,7 +4796,7 @@ function start(data) {
     requestAnimationFrame(t => { prev = t; requestAnimationFrame(frame); });
   }).catch(() => { $('#load').textContent = '素材載入失敗，請重新整理'; });
 }
-window.__cg = { town: () => enterTown('play'), kill: e => killE(e), camp: () => openCamp(true), w2s: (x, y) => w2s(x, y), gearInit: () => gearInit(), gain: n => gainXp(n), seg: k => getSeg(k), meta: () => meta, sfxn: () => Object.fromEntries(Object.entries(SFXB).filter(([k]) => k !== "_l").map(([k, v]) => [k, v.filter(Boolean).length])), sfx: (k) => sfx(k), cloud: () => CLOUD, save: () => saveMeta(), mk: (t, x, y) => mk(t, x, y), SEG: () => SEG, introAt: t => { introT = t; introBlip = t; }, bench: () => { const t0 = performance.now(); for (let i = 0; i < 3; i++) chunk(900 + i); return (performance.now() - t0) / 3; }, st: () => ({ S, R, P, ents, cam, lock, segs, SWD, inp }), press, pick, startGame, inp, toBoss: () => { const sg = getSeg(R.k); sg.ar.slice(0, 3).forEach(a => a.done = true); ents = []; lock = null; P.x = sg.ar[3].x + 60; cam = P.x - 100; }, warp: x => { P.x = x; cam = Math.max(0, x - W * .38); }, clear: n => { for (let k = 0; k < n; k++) { const sg = getSeg(k); sg.ar.forEach(a => a.done = true); sg.camp.used = true; } ents = []; lock = null; }, cy: () => camY, setY: y => { P.y = y; camY = camYFor(y); } };
+window.__cg = { zs: () => ZS, tp: (x, y) => { P.x = x; P.y = y; cam = Math.max(0, x - W * .38); R.k = Math.floor(x / SEG); R.rk = R.k; }, town: () => enterTown('play'), kill: e => killE(e), camp: () => openCamp(true), w2s: (x, y) => w2s(x, y), gearInit: () => gearInit(), gain: n => gainXp(n), seg: k => getSeg(k), meta: () => meta, sfxn: () => Object.fromEntries(Object.entries(SFXB).filter(([k]) => k !== "_l").map(([k, v]) => [k, v.filter(Boolean).length])), sfx: (k) => sfx(k), cloud: () => CLOUD, save: () => saveMeta(), mk: (t, x, y) => mk(t, x, y), SEG: () => SEG, introAt: t => { introT = t; introBlip = t; }, bench: () => { const t0 = performance.now(); for (let i = 0; i < 3; i++) chunk(900 + i); return (performance.now() - t0) / 3; }, st: () => ({ S, R, P, ents, cam, lock, segs, SWD, inp }), press, pick, startGame, inp, toBoss: () => { const sg = getSeg(R.k); sg.ar.slice(0, 3).forEach(a => a.done = true); ents = []; lock = null; P.x = sg.ar[3].x + 60; cam = P.x - 100; }, warp: x => { P.x = x; cam = Math.max(0, x - W * .38); }, clear: n => { for (let k = 0; k < n; k++) { const sg = getSeg(k); sg.ar.forEach(a => a.done = true); sg.camp.used = true; } ents = []; lock = null; }, cy: () => camY, setY: y => { P.y = y; camY = camYFor(y); } };
 start();
 }
 </script>
