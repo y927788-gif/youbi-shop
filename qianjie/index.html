@@ -99,6 +99,13 @@ body.intown #thud{display:flex}
 .tin button,.tbtn{border:8px solid transparent;border-image:var(--f-gold) 4 fill/8px;background:none;color:#3a2410;font-size:14px}
 .tnews{padding:6px 0;border-bottom:1px dashed #cdbfa6}.tnews small{color:#8a6a4a;margin-right:8px}.tnews p{margin:2px 0;font-weight:400}
 .tph{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.tph select{font-size:16px}
+.tlist .trow b small.tg,.trow small.tg{margin-left:6px;font-weight:400;color:#8a6a4a;font-size:12px}.tcode{font-family:ui-monospace,Menlo,monospace;letter-spacing:1px;background:#fffaf0;padding:0 4px;border:1px solid #cdbfa6;user-select:all;-webkit-user-select:all}
+.tmsg{margin:0 0 4px;line-height:1.35;word-break:break-word}.tmsg b{color:#6b452a;margin-right:6px;font-size:12px}.tmsg.me b{color:#2f6a3a}
+.trep{border:0;background:none;color:#b08a6a;font-size:12px;padding:0 4px;margin-left:4px}.tx{border:0;background:none;color:#a0603a;font-size:14px;padding:0 2px}
+.tnote{color:#a04a2a;font-size:13px;font-weight:600;margin:4px 0}.tsmall{color:#8a6a4a;font-size:12px;margin:4px 0}.ton{font-style:normal;color:#2f7a3a;font-size:12px}
+#tpBody h4{margin:10px 0 4px;font-size:14px;color:#5a3a1e}#tpBody h4:first-child{margin-top:0}.tin select{font-size:16px;max-width:7.5em;background:#fffaf0;color:#3a2410;border:2px solid #8a6a4a;border-radius:0}.tbtn.tsm{font-size:13px;margin:6px 0}
+.tpost{position:relative;padding:6px 22px 6px 0;border-bottom:1px dashed #cdbfa6}.tpost p{margin:2px 0;font-weight:400}.tpost small{display:block;color:#8a6a4a;font-size:12px}.tpost .trep{position:absolute;right:0;top:6px}
+.tpost i{font-style:normal;margin-right:6px;padding:0 4px;color:#fff;background:#8a6a4a}.tpost i.tt1{background:#3f7a8a}.tpost i.tt2{background:#7a5a2a}.tpost i.tt3{background:#8a3a3a}
 .tgate p{font-weight:600}.tsoon{color:#6c5e8e;letter-spacing:.1em}
 body.intown #campBtn{position:relative}body.intown #campBtn::after{content:attr(data-n);position:absolute;bottom:-14px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:#fff7e0;text-shadow:0 1px 0 #3e3428,1px 0 0 #3e3428,-1px 0 0 #3e3428}
 .col2{display:grid;gap:8px;justify-items:center}.btn.sk2{width:52px;height:52px}.btn.sk2 .ico{width:24px;height:24px}.btn.sk2.cd .ico{opacity:.5}
@@ -612,9 +619,113 @@ function cloudPush() {   // 最多 20 秒傳一次（伺服器每小時 120 次�
   CLOUD.tm = setTimeout(cloudSend, Math.max(4000, 20000 - (Date.now() - CLOUD.last)));
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && CLOUD.tm) cloudSend(); else if (!document.hidden) checkUpdate(); });
+// 雲階城連線：排行榜、世界聊天、好友、公會、招募、足跡（youbi-shop-find 的 /api/qj/）。
+// 不用登入：裝置第一次進城時產生一組隨機 ID（qj_pid，只存在這台裝置），伺服器只存它的雜湊。連不上就安靜退回單機。
+const QJ = (() => {
+  const host = location.hostname, api = (document.documentElement.dataset.find || (/(^|\.)youbi-shop\.com$/.test(host) ? 'https://api.youbi-shop.com' : '')).replace(/\/+$/, '');
+  let pid = null;
+  try { pid = localStorage.getItem('qj_pid'); if (!/^[0-9a-f]{32}$/.test(pid || '')) { pid = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('qj_pid', pid); } } catch (e) { pid = null; }
+  return { api, alt: api ? 'https://youbi-shop-find.y927788.workers.dev' : '', pid, on: !!(api && pid), me: null, g: null, marks: null, poll: 0, since: 0 };
+})();
+async function qj(op, body) {
+  if (!QJ.on) return { error: 'off' };
+  const go = base => Promise.race([fetch(base + '/api/qj/' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ pid: QJ.pid }, body || {})) }).then(r => r.json()), new Promise((_, no) => setTimeout(() => no(new Error('t')), 7000))]);
+  try { return await go(QJ.api); }
+  catch (e) { if (QJ.alt) { try { const r = await go(QJ.alt); QJ.api = QJ.alt; QJ.alt = ''; return r; } catch (e2) {} } return { error: 'net' }; }
+}
+const QJERR = { net: '連不上伺服器，等一下再試。', rate: '太快了，休息一下再送。', dup: '同一句話剛剛說過了。', blocked_text: '這句話含有聯絡方式、網址或不適當的字，送不出去。', empty: '寫點什麼吧。', bad_name: '名字要 2～8 個字，不能有聯絡方式或像官方的字。', dup_name: '這個名字已經有人用了。', no_such: '找不到這個碼。', self: '這是你自己的好友碼。', full: '已經滿了。', in_guild: '你已經在公會裡了。', no_guild: '要先加入公會才能貼公會招募。', db_fail: '伺服器忙碌中，等一下再試。', not_found: '雲階城的連線還在準備中，很快就會開放。', no_profile: '連線中，請再開一次。', off: '' };
+const qjMsg = r => r && r.error ? (r.error === 'rate' && r.wait ? '每 10 分鐘可以貼一則，還要等 ' + r.wait + ' 分鐘。' : QJERR[r.error] || '出了點問題（' + r.error + '）') : '';
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 進城：回報自己的紀錄、拿回名字與公會、讀石板上的足跡
+async function qjHi() {
+  const r = await qj('hi', { lv: meta.lv || 1, kills: meta.kills || 0, best: meta.best || 0, ch: meta.ch });
+  if (r.ok) { QJ.me = r.me; QJ.g = r.g; }
+  qjMarks();
+  return r;
+}
+async function qjMarks() { const r = await qj('tl'); if (r.ok) { QJ.marks = r.L; TWNS.marks = r.L; } }
+const qjPanel = () => TWNS.panel ? $('#tpBody') : null;
+const qjNote = (m, el) => { const n = (el || $('#tpBody')).querySelector('.tnote'); if (n) { n.textContent = m; n.hidden = !m; } };
+const ago = ts => { const s = (Date.now() - ts) / 1000; return s < 60 ? '剛剛' : s < 3600 ? Math.floor(s / 60) + ' 分鐘前' : s < 86400 ? Math.floor(s / 3600) + ' 小時前' : Math.floor(s / 86400) + ' 天前'; };
+const rowP = (p, val) => '<div class="trow' + (p.me ? ' me' : '') + '"><b>' + esc(p.n) + (p.gn ? '<small class="tg">' + esc(p.gn) + '</small>' : '') + '</b><span>' + val + '</span></div>';
+async function qjRank(by) {
+  const el = qjPanel(); if (!el) return; by = by || 'lv';
+  el.querySelectorAll('.ttabs button').forEach(b => b.classList.toggle('on', b.dataset.by === by));
+  const L = el.querySelector('.tlist'); L.innerHTML = '<p class="tld">讀取排行中…</p>';
+  const r = await qj('top', { by }); if (TWNS.panel !== 'rank') return;
+  if (!r.ok) { L.innerHTML = '<p class="toff">' + esc(qjMsg(r)) + '</p>'; return; }
+  const v = p => by === 'lv' ? 'LV ' + p.lv : by === 'kills' ? p.kills.toLocaleString() + ' 隻' : p.best.toLocaleString() + ' m';
+  L.innerHTML = r.L.map((p, i) => rowP(Object.assign({}, p, { n: (i + 1) + '．' + p.n }), v(p))).join('') + (r.L.some(p => p.me) ? '' : rowP(Object.assign({}, r.mine, { n: r.rank + '．' + r.mine.n, me: 1 }), v(r.mine)));
+}
+async function qjChat(first) {
+  const el = qjPanel(); if (!el || TWNS.panel !== 'chat') { clearInterval(QJ.poll); QJ.poll = 0; return; }
+  const box = el.querySelector('#tchat'); if (!box) return;
+  if (first) { QJ.since = 0; box.innerHTML = '<p class="tld">連線中…</p>'; }
+  const r = await qj('chat', { since: QJ.since }); if (TWNS.panel !== 'chat') return;
+  if (!r.ok) { if (first) box.innerHTML = '<p class="toff">' + esc(qjMsg(r)) + '</p>'; return; }
+  if (first) box.innerHTML = r.ms.length ? '' : '<p class="tld">還沒有人說話。打聲招呼吧！</p>';
+  if (r.ms.length) { const ld = box.querySelector('.tld'); if (ld) ld.remove(); }
+  const near = box.scrollTop + box.clientHeight > box.scrollHeight - 30;
+  for (const m of r.ms) { QJ.since = Math.max(QJ.since, m.id); box.insertAdjacentHTML('beforeend', qjLine(m)); }
+  if (first || near) box.scrollTop = box.scrollHeight;
+}
+const qjLine = m => '<p class="tmsg' + (m.me ? ' me' : '') + '"><b>' + esc(m.n) + '</b>' + esc(m.s) + (m.me ? '' : '<button class="trep" data-k="c" data-id="' + m.id + '" aria-label="檢舉">⚑</button>') + '</p>';
+async function qjGuild() {
+  const el = qjPanel(); if (!el) return;
+  const r = await qj('gme'); if (TWNS.panel !== 'guild') return;
+  if (!r.ok) { el.innerHTML = '<p class="toff">' + esc(qjMsg(r)) + '</p>'; return; }
+  const top = '<h4>公會排行（成員最遠距離加總）</h4>' + (r.top.length ? r.top.map((g, i) => '<div class="trow"><b>' + (i + 1) + '．' + esc(g.nm) + '<small class="tg">' + g.n + ' 人</small></b><span>' + g.sb.toLocaleString() + ' m</span></div>').join('') : '<p class="tld">還沒有公會。當第一個吧！</p>');
+  QJ.g = r.g ? { id: r.g.id, nm: r.g.nm, own: r.g.own } : null;
+  if (r.g) el.innerHTML = '<div class="trow me"><b>' + esc(r.g.nm) + '</b><span>公會碼 <span class="tcode">' + r.g.id + '</span></span></div><p class="tld">把公會碼告訴朋友，他在這裡輸入就能加入（最多 30 人）。</p>' + r.g.L.map(p => rowP(Object.assign({}, p, { n: (p.own ? '★ ' : '') + p.n }), (p.on ? '<i class="ton">在線</i> ' : '') + 'LV ' + p.lv + '・' + p.best.toLocaleString() + ' m')).join('') + '<button class="tbtn tsm" id="gLeave">' + (r.g.own ? '退出（會長交給其他人）' : '退出公會') + '</button><p class="tnote" hidden></p>' + top;
+  else el.innerHTML = '<p>還沒有公會。自己建一個，或輸入朋友給你的公會碼加入。</p><form class="tin" data-f="gmk"><input name="v" maxlength="8" placeholder="公會名字（2～8 字）" autocomplete="off"><button>建立</button></form><form class="tin" data-f="gjn"><input name="v" maxlength="6" placeholder="公會碼（6 碼）" autocomplete="off" autocapitalize="characters"><button>加入</button></form><p class="tnote" hidden></p>' + top;
+}
+async function qjFriends() {
+  const el = qjPanel(); if (!el) return;
+  const r = await qj('frl'); if (TWNS.panel !== 'post') return;
+  if (!r.ok) { el.innerHTML = '<p class="toff">' + esc(qjMsg(r)) + '</p>'; return; }
+  const me = QJ.me || {};
+  el.innerHTML = '<div class="trow me"><b>' + esc(me.n || '你') + '</b><span>好友碼 <span class="tcode">' + r.fc + '</span></span></div>'
+    + '<form class="tin" data-f="name"><input name="v" maxlength="8" placeholder="改名字（2～8 字）" autocomplete="off"><button>改名</button></form>'
+    + '<form class="tin" data-f="fra"><input name="v" maxlength="8" placeholder="輸入朋友的好友碼" autocomplete="off" autocapitalize="characters"><button>加好友</button></form><p class="tnote" hidden></p>'
+    + '<h4>好友（' + r.L.length + '）</h4>' + (r.L.length ? r.L.map(p => '<div class="trow"><b>' + esc(p.n) + '</b><span>' + (p.on ? '<i class="ton">在線</i> ' : '') + 'LV ' + p.lv + '・' + p.best.toLocaleString() + ' m <button class="tx" data-fd="' + p.w + '" aria-label="刪除好友">✕</button></span></div>').join('') : '<p class="tld">還沒有好友。把你的好友碼給朋友，或在公告欄找人。</p>');
+}
+const QJTAG = ['閒聊', '找朋友', '公會招人', '一起打魔王'];
+async function qjBoard() {
+  const el = qjPanel(); if (!el) return; const L = el.querySelector('.tposts'); if (!L) return;
+  const r = await qj('bl'); if (TWNS.panel !== 'board') return;
+  if (!r.ok) { L.innerHTML = '<p class="toff">' + esc(qjMsg(r)) + '</p>'; return; }
+  L.innerHTML = r.L.length ? r.L.map(p => '<div class="tpost"><small><i class="tt' + p.tg + '">' + QJTAG[p.tg] + '</i>' + esc(p.n) + '・' + ago(p.ts) + '</small><p>' + esc(p.s) + '</p>' + (p.fc ? '<small>好友碼 <span class="tcode">' + p.fc + '</span></small>' : '') + (p.gid ? '<small>' + esc(p.gn) + '・公會碼 <span class="tcode">' + p.gid + '</span></small>' : '') + (p.me ? '' : '<button class="trep" data-k="b" data-id="' + p.id + '" aria-label="檢舉">⚑</button>') + '</div>').join('') : '<p class="tld">還沒有招募貼文。</p>';
+}
+async function qjSubmit(f) {
+  const k = f.dataset.f, v = (f.v ? f.v.value : '').trim(), box = f.parentNode, btn = f.querySelector('button'); if (btn.disabled) return;
+  btn.disabled = true; let r;
+  if (k === 'say') r = await qj('say', { s: v }); else if (k === 'name') r = await qj('name', { nm: v }); else if (k === 'fra') r = await qj('fra', { fc: v });
+  else if (k === 'gmk') r = await qj('gmk', { nm: v }); else if (k === 'gjn') r = await qj('gjn', { id: v }); else if (k === 'bp') r = await qj('bp', { tg: +f.tg.value, s: v });
+  btn.disabled = false;
+  if (!r || !r.ok) { qjNote(qjMsg(r), box); tone(220, .12, .05, 'square'); return; }
+  tone(784, .07, .04, 'triangle');
+  if (k === 'say') { f.v.value = ''; const b = $('#tchat'); if (b && !b.querySelector('[data-id="' + r.m.id + '"]')) { const ld = b.querySelector('.tld'); if (ld) ld.remove(); b.insertAdjacentHTML('beforeend', qjLine(r.m)); QJ.since = Math.max(QJ.since, r.m.id); b.scrollTop = b.scrollHeight; } }
+  else if (k === 'name') { if (QJ.me) QJ.me.n = r.n; qjFriends(); }
+  else if (k === 'fra') qjFriends();
+  else if (k === 'gmk' || k === 'gjn') { chime([523, 659, 784]); qjGuild(); }
+  else if (k === 'bp') { f.v.value = ''; qjNote('貼好了！', box); qjBoard(); }
+}
+async function qjClick(e) {
+  const t = e.target;
+  if (t.dataset.by) return qjRank(t.dataset.by);
+  if (t.classList.contains('trep')) { if (t.disabled) return; t.disabled = true; const r = await qj('rep', { k: t.dataset.k, id: +t.dataset.id }); t.textContent = r.ok ? '已檢舉' : '⚑'; return; }
+  if (t.dataset.fd) { const r = await qj('frd', { w: t.dataset.fd }); if (r.ok) qjFriends(); return; }
+  if (t.id === 'gLeave') { if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = '確定退出？再按一次'; return; } const r = await qj('glv'); if (r.ok) qjGuild(); return; }
+}
+// 走到別人的足跡旁邊按互動鍵＝按讚
+async function qjLike(m) {
+  if (!m || m.me || m.liked || !m.id) return; m.liked = 1; m.likes = (m.likes || 0) + 1;
+  tone(880, .06, .04, 'triangle'); setTimeout(() => tone(1175, .08, .03, 'triangle'), 70); ring(m.x, m.y, '#f3d27e', 14);
+  const r = await qj('tk', { id: m.id }); if (!r.ok) { m.liked = 0; m.likes--; }
+}
 // 版本檢查：加到主畫面的網頁 App 回到前景時不會重新載入，會一直卡在舊版。打包時寫 version.txt，回到前景時比對；
 // 在標題畫面就直接換新版，遊戲中跳一顆「有新版本」讓玩家自己選時機（存檔都在 localStorage，不會掉）
-const BUILD = 'dc2701d5e8';
+const BUILD = '91b1be9173';
 let updAt = 0;
 async function checkUpdate() {
   if (!/^https?:$/.test(location.protocol) || !/\/qianjie\/?$/.test(location.pathname) || Date.now() - updAt < 30000) return; updAt = Date.now();
@@ -1026,7 +1137,7 @@ function enterTown(from) {
     ents = []; shots = []; drops = []; fx = []; debris = []; SWD = []; lock = null;
     S = 'town'; show(null); document.body.classList.add('intown'); $('#station').hidden = true;
     P.x = 40; P.y = 108; P.vx = P.vy = 0; P.face = 1; P.d8 = 0; P.auto = null; P.atkT = P.skT = P.thT = P.dashT = 0; P.hp = P.max;
-    TWNS.t = 0; TWNS.near = null; townCam(true);
+    TWNS.t = 0; TWNS.near = null; TWNS.key = null; townCam(true); qjHi();
     if (!meta.townSeen) { meta.townSeen = 1; saveMeta(); setTimeout(() => banner('雲階城'), 500); }
   } });
 }
@@ -1063,8 +1174,9 @@ function upTown(dt) {
     const iw = IM[b.img] ? IM[b.img].width / U / 2 : 30;
     if (Math.abs(P.x - b.x) < Math.min(iw, 44) && P.y < (b.id === 'gate' ? TWN.IY0 + 12 : TWN.Y0 + 10)) near = b;
   }
-  if (near !== TWNS.near) { TWNS.near = near; const cb = $('#campBtn'); cb.hidden = !near; cb.dataset.n = near ? near.n : ''; if (near) tone(720, .04, .03, 'square'); }
-  if (inp.eP) { inp.eP = 0; if (near && !TWNS.panel) openTownPanel(near.id); }
+  const lk = !near && TWNS.nm && !TWNS.nm.me && !TWNS.nm.liked && TWNS.nm.id ? TWNS.nm : null, key = near || lk;   // 站在別人的足跡上：互動鍵變成按讚
+  if (near !== TWNS.near || key !== TWNS.key) { TWNS.near = near; TWNS.key = key; const cb = $('#campBtn'); cb.hidden = !key; cb.dataset.n = near ? near.n : lk ? '按讚' : ''; if (key) tone(720, .04, .03, 'square'); }
+  if (inp.eP) { inp.eP = 0; if (near && !TWNS.panel) openTownPanel(near.id); else if (lk && !TWNS.panel) qjLike(lk); }
   townCam(false); townLife(dt);
   // 環境裡會動的東西
   if (Math.random() < dt * .5) { const n = 3 + (Math.random() * 4 | 0), y0 = rr(14, 90), v = rr(22, 36); for (let i = 0; i < n; i++) tbirds.push({ x: CW + 10 + i * 7 + rr(0, 4), y: y0 + Math.abs(i - n / 2) * 4 + rr(-1, 1), v, f: rr(0, 6), d: rr(.5, 1), lx: cam }); }   // 一小群鳥排成人字從遠方飛過（畫面座標）
@@ -1245,8 +1357,9 @@ function drawTown(dt) {
   if (P) list.push({ y: P.y, f: () => { const sv = CX; CX = Math.round(P.x * U - sxd(P.x, P.y)); drawHero(); CX = sv; } });
   for (let x = 60; x < TWN.BR0; x += 120) list.push({ y: TWN.FY - 1, f: () => { const im = I('lamp'); if (!im) return; const X = sxd(x, TWN.FY - 1); ctx.drawImage(im, X - 5, sy(TWN.FY - 1) - 44); ctx.globalAlpha = .2; ctx.fillStyle = '#3c3024'; for (let k = 0; k < 10; k++) ctx.fillRect(X + 1 + k, sy(TWN.FY - 1) + 1 + (k >> 2), 2, 1); ctx.globalAlpha = 1; } });
   list.sort((a, b) => a.y - b.y).forEach(o => o.f());
-  { let best = null, bd = 16; (TWNS.marks || []).concat(meta.tmarks || []).forEach(m => { const d = Math.hypot(m.x - P.x, (m.y - P.y) * 1.5); if (d < bd) { bd = d; best = m; } });
-    if (best) { ctx.font = '10px sans-serif'; const w = Math.ceil(ctx.measureText(best.w).width) + 10, X = Math.round(sxd(best.x, best.y) - w / 2), Y = sy(best.y) - 58 + Math.round(Math.sin(clock * 2.4) * 1.5); ctx.globalAlpha = .92; ctx.fillStyle = '#3e3428'; ctx.fillRect(X - 1, Y - 1, w + 2, 14); ctx.fillStyle = '#fbf4e2'; ctx.fillRect(X, Y, w, 12); ctx.fillStyle = '#6b452a'; ctx.textBaseline = 'middle'; ctx.fillText(best.w, X + 5, Y + 6.5); ctx.globalAlpha = 1; } }
+  { let best = null, bd = 16; (QJ.marks ? QJ.marks : (meta.tmarks || [])).forEach(m => { const d = Math.hypot(m.x - P.x, (m.y - P.y) * 1.5); if (d < bd) { bd = d; best = m; } });
+    TWNS.nm = best;
+    if (best) { const txt = best.w + (best.likes ? '  ♥' + best.likes : ''); ctx.font = '10px sans-serif'; const w = Math.ceil(ctx.measureText(txt).width) + 10, X = Math.round(sxd(best.x, best.y) - w / 2), Y = sy(best.y) - 58 + Math.round(Math.sin(clock * 2.4) * 1.5); ctx.globalAlpha = .92; ctx.fillStyle = '#3e3428'; ctx.fillRect(X - 1, Y - 1, w + 2, 14); ctx.fillStyle = '#fbf4e2'; ctx.fillRect(X, Y, w, 12); ctx.fillStyle = '#6b452a'; ctx.textBaseline = 'middle'; ctx.fillText(txt, X + 5, Y + 6.5); ctx.globalAlpha = 1; } }
   if (TWNS.near) { const b = TWNS.near, im = b.img && I(b.img.slice(5)); nameTag(b, b.floor ? sxd(FOUNT.x, FOUNT.y) : sxd(b.x, TWN.BY), b.floor ? sy(FOUNT.y) - 34 : sy(b.id === 'gate' ? TWN.IY0 - 4 : TWN.BY) - (im ? im.height : 40) + 6); }
   // 6. 前緣矮欄、橋欄
   railP(0, TWN.BR0 + 4, TWN.FY, yf - 6, 18); railP(TWN.BR1 - 4, TWN.W, TWN.FY, yf - 6, 18);
@@ -1285,7 +1398,7 @@ function drawFountain(t) {   // 池水：平塗的藍、一圈圈往外的波紋
 // ---- 留痕：地上的足跡（伺服器上大家留的；離線時只有自己的）
 const TPH = [['小心', '前方有', '這裡適合', '謝謝', '加油', '休息一下', '試試'], ['魔王', '寶物', '跳躍', '擲劍', '連打', '好風景', '朋友', '光點'], ['！', '……', '？', '吧', '喔']];
 function traceMarks(list, t) {
-  const ms = (TWNS.marks || []).concat(meta.tmarks || []);
+  const ms = QJ.marks ? QJ.marks : (meta.tmarks || []);
   ms.forEach(m => list.push({ y: m.y - .5, f: () => { const X = sxd(m.x, m.y), Y = sy(m.y); if (X < -10 || X > CW + 10) return; const k = (Math.sin(t * 1.8 + m.x) + 1) / 2, lv = Math.min(3, (m.likes || 0) / 3 | 0);
     ctx.fillStyle = '#9c8d71'; ctx.fillRect(X - 4, Y - 1, 3, 2); ctx.fillRect(X + 1, Y - 3, 3, 2);   // 刻在石板上的腳印
     ctx.globalAlpha = .55 + k * .35 * (lv / 3 + .3); ctx.fillStyle = lv ? '#f3d27e' : '#e9dfc8'; ctx.fillRect(X - 4, Y - 2, 3, 1); ctx.fillRect(X + 1, Y - 4, 3, 1); ctx.globalAlpha = 1; } }));
@@ -1294,23 +1407,27 @@ function traceMarks(list, t) {
 function openTownPanel(id) {
   const b = TBLD.find(x => x.id === id); if (!b) return; TWNS.panel = id; P.vx = P.vy = 0;
   sfx('ui', .5); tone(523, .06, .04, 'triangle'); setTimeout(() => tone(784, .08, .04, 'triangle'), 60);
-  $('#tpTitle').textContent = b.n; $('#tpSub').textContent = b.d; $('#tpBody').innerHTML = townBody(id);
+  $('#tpTitle').textContent = b.n; $('#tpSub').textContent = b.d; $('#tpBody').innerHTML = townBody(id); townLoad(id);
   const el = $('#tpanel'); el.hidden = false; el.classList.remove('pout'); $('#pads').hidden = true;
 }
-function closeTownPanel() { if (!TWNS.panel) return; TWNS.panel = null; const el = $('#tpanel'); el.classList.add('pout'); setTimeout(() => { el.hidden = true; el.classList.remove('pout'); }, 220); $('#pads').hidden = false; }
-const TOFF = '<p class="toff">這裡要連上網路、登入帳號才會開放。<br>請用 youbi-shop.com/qianjie 網站版（或加到主畫面），登入夜市地下城的帳號。</p>';
+function closeTownPanel() { if (!TWNS.panel) return; TWNS.panel = null; clearInterval(QJ.poll); QJ.poll = 0; const ae = document.activeElement; if (ae && ae.blur) ae.blur(); const el = $('#tpanel'); el.classList.add('pout'); setTimeout(() => { el.hidden = true; el.classList.remove('pout'); }, 220); $('#pads').hidden = false; }
+const TOFF = '<p class="toff">這裡要在網站版才連得上大家。<br>請用 youbi-shop.com/qianjie（或加到主畫面），不用登入。</p>';
 function townBody(id) {
-  const on = CLOUD.on;
-  if (id === 'rank') { const me = '<div class="trow me"><b>你</b><span>LV' + (meta.lv || 1) + '</span><span>擊倒 ' + (meta.kills || 0) + '</span></div>'; return '<div class="ttabs"><button class="on">等級</button><button>擊倒</button><button>魔王傷害</button></div>' + me + (on ? '<p class="tld">讀取排行中…</p>' : TOFF); }
-  if (id === 'chat') return (on ? '<div class="tchat" id="tchat"><p class="tld">連線中…</p></div><form class="tin" id="tchatF"><input id="tchatI" maxlength="40" placeholder="說點什麼（40 字內）" autocomplete="off"><button>送出</button></form>' : TOFF);
-  if (id === 'guild') return (on ? '<p class="tld">讀取公會中…</p>' : TOFF);
-  if (id === 'post') return '<div class="trow"><b>我的好友碼</b><span class="tcode">' + (on ? '讀取中…' : '—') + '</span></div>' + (on ? '' : TOFF);
-  if (id === 'board') return TNEWS.map(n => '<div class="tnews"><small>' + n[0] + '</small><b>' + n[1] + '</b><p>' + n[2] + '</p></div>').join('') + (on ? '' : '<p class="toff">玩家招募貼文要登入網站版才看得到。</p>');
-  if (id === 'trace') return '<p>石板上刻著大家留下的足跡。走近發亮的腳印可以讀，覺得有用就按讚。</p><div class="tph">' + TPH.map((g, i) => '<select data-i="' + i + '">' + g.map(w => '<option>' + w + '</option>').join('') + '</select>').join('') + '</div><button class="tbtn" id="tmark">在腳下留一個足跡</button>' + (on ? '' : '<p class="toff">現在只有你自己看得到；登入網站版後，大家都看得到。</p>');
+  const on = QJ.on;
+  if (id === 'rank') return '<div class="ttabs"><button data-by="lv" class="on">等級</button><button data-by="kills">擊倒</button><button data-by="best">最遠</button></div><div class="tlist">' + (on ? '' : TOFF) + '</div>';
+  if (id === 'chat') return on ? '<div class="tchat" id="tchat"><p class="tld">連線中…</p></div><form class="tin" data-f="say"><input name="v" id="tchatI" maxlength="40" placeholder="說點什麼（40 字內）" autocomplete="off"><button>送出</button></form><p class="tnote" hidden></p><p class="tsmall">不要留電話、LINE、地址。看到不舒服的話按 ⚑，三個人檢舉就會隱藏。</p>' : TOFF;
+  if (id === 'guild' || id === 'post') return on ? '<p class="tld">讀取中…</p>' : TOFF;
+  if (id === 'board') return (on ? '<h4>旅人招募</h4><form class="tin" data-f="bp"><select name="tg">' + QJTAG.map((t, i) => '<option value="' + i + '">' + t + '</option>').join('') + '</select><input name="v" maxlength="40" placeholder="想說的話（40 字內）" autocomplete="off"><button>貼上</button></form><p class="tnote" hidden></p><div class="tposts"><p class="tld">讀取中…</p></div>' : '<p class="toff">旅人招募要在網站版才看得到。</p>') + '<h4>城裡的公告</h4>' + TNEWS.map(n => '<div class="tnews"><small>' + n[0] + '</small><b>' + n[1] + '</b><p>' + n[2] + '</p></div>').join('');
+  if (id === 'trace') return '<p>石板上刻著大家留下的足跡。走近發亮的腳印可以讀，按互動鍵就是按讚。</p><div class="tph">' + TPH.map((g, i) => '<select data-i="' + i + '">' + g.map((w, j) => '<option value="' + j + '">' + w + '</option>').join('') + '</select>').join('') + '</div><button class="tbtn" id="tmark">在腳下留一個足跡</button><p class="tnote" hidden></p>' + (on ? '<p class="tsmall">每個人最多留 3 個，新的會蓋掉最舊的。</p>' : '<p class="toff">現在只有你自己看得到；在網站版留的，大家都看得到。</p>');
   if (id === 'gate') return '<div class="tgate"><p>門後的深淵裡，沉睡著一隻全世界一起討伐的巨大魔王。每個人打出的傷害都會累積，每週換一隻。</p><p class="tsoon">封印還沒解開・下一次更新開放</p></div>';
   return '';
 }
-const TNEWS = [['12/16', '雲階城開放', '打完第六個世界的旅人，可以在營火選「雲階城」隨時回來。'], ['12/14', '第二招・流星擲劍', 'LV8 解鎖。擲出的劍會插在地上，走過去拔起來冷卻減半。'], ['12/14', '鐵衛裝', '營火的裝備頁可以買，配鐵頭盔是一整套。']];
+function townLoad(id) {   // 面板打開後再去伺服器拿資料
+  if (!QJ.on) return;
+  if (id === 'rank') qjRank('lv'); else if (id === 'chat') { qjChat(true); clearInterval(QJ.poll); QJ.poll = setInterval(() => qjChat(false), 4000); }
+  else if (id === 'guild') qjGuild(); else if (id === 'post') qjFriends(); else if (id === 'board') qjBoard();
+}
+const TNEWS = [['12/16', '雲階城連線了', '排行榜、世界聊天、好友、公會、旅人招募、石板足跡都能和大家一起用，不用登入。'], ['12/16', '雲階城開放', '打完第六個世界的旅人，可以在營火選「雲階城」隨時回來。'], ['12/14', '第二招・流星擲劍', 'LV8 解鎖。擲出的劍會插在地上，走過去拔起來冷卻減半。'], ['12/14', '鐵衛裝', '營火的裝備頁可以買，配鐵頭盔是一整套。']];
 
 /* ---------- 第二招「流星擲劍」：擲出 → 穿刺 → 盡頭翻身 → 插地震波 → 走過去拔劍冷卻減半 ---------- */
 const sk2On = () => (meta.lv || 1) >= SKILLS[1].lv, SK2CD = 7, THT = .46;
@@ -4729,8 +4846,13 @@ $('#pause').onclick = togglePause;
 $('#resume').onclick = togglePause;
 $('#tLeave').onclick = leaveTown; $('#tpX').onclick = closeTownPanel; $('#tpanel').onclick = e => { if (e.target.id === 'tpanel') closeTownPanel(); };
 $('#campTown').onclick = () => { if (S !== 'station' || trBusy()) return; meta.townPend = 0; $('#campTown').classList.remove('hot'); $('#station').classList.add('leaving'); enterTown('camp'); };
+$('#tpBody').addEventListener('submit', e => { e.preventDefault(); const f = e.target.closest('form[data-f]'); if (f) qjSubmit(f); });
+$('#tpBody').addEventListener('keydown', e => e.stopPropagation());   // 打字時 WASD、E 不要動到主角
 $('#tpBody').addEventListener('click', e => {
-  if (e.target.id === 'tmark') { const w = [...document.querySelectorAll('.tph select')].map(s => s.value).join(''); meta.tmarks = (meta.tmarks || []).filter(m => Math.hypot(m.x - P.x, m.y - P.y) > 12).slice(-11); meta.tmarks.push({ x: Math.round(P.x), y: Math.round(P.y), w, likes: 0 }); saveMeta(); closeTownPanel(); chime([523, 659, 784]); ring(P.x, P.y, '#f3d27e', 18); }
+  qjClick(e);
+  if (e.target.id === 'tmark' && QJ.on) { const ix = [...document.querySelectorAll('.tph select')].map(s => +s.value), t = e.target; if (t.disabled) return; t.disabled = true;
+    qj('ta', { w: ix, x: Math.round(P.x), y: Math.round(P.y) }).then(r => { t.disabled = false; if (!r.ok) { qjNote(qjMsg(r)); return; } closeTownPanel(); chime([523, 659, 784]); ring(P.x, P.y, '#f3d27e', 18); qjMarks(); }); return; }
+  if (e.target.id === 'tmark') { const w = [...document.querySelectorAll('.tph select')].map(s => TPH[+s.dataset.i][+s.value]).join(''); meta.tmarks = (meta.tmarks || []).filter(m => Math.hypot(m.x - P.x, m.y - P.y) > 12).slice(-11); meta.tmarks.push({ x: Math.round(P.x), y: Math.round(P.y), w, likes: 0 }); saveMeta(); closeTownPanel(); chime([523, 659, 784]); ring(P.x, P.y, '#f3d27e', 18); }
 });
 $('#quit').onclick=()=>{meta.best=Math.max(meta.best,Math.floor(P.x/16));saveMeta();show('restart');};
 $('#swapCh').onclick=()=>{meta.ch=meta.ch==='f'?'m':'f';saveMeta();drawPortrait();tone(meta.ch==='f'?880:660,.12,.06,'square');};
@@ -4796,7 +4918,7 @@ function start(data) {
     requestAnimationFrame(t => { prev = t; requestAnimationFrame(frame); });
   }).catch(() => { $('#load').textContent = '素材載入失敗，請重新整理'; });
 }
-window.__cg = { zs: () => ZS, tp: (x, y) => { P.x = x; P.y = y; cam = Math.max(0, x - W * .38); R.k = Math.floor(x / SEG); R.rk = R.k; }, town: () => enterTown('play'), kill: e => killE(e), camp: () => openCamp(true), w2s: (x, y) => w2s(x, y), gearInit: () => gearInit(), gain: n => gainXp(n), seg: k => getSeg(k), meta: () => meta, sfxn: () => Object.fromEntries(Object.entries(SFXB).filter(([k]) => k !== "_l").map(([k, v]) => [k, v.filter(Boolean).length])), sfx: (k) => sfx(k), cloud: () => CLOUD, save: () => saveMeta(), mk: (t, x, y) => mk(t, x, y), SEG: () => SEG, introAt: t => { introT = t; introBlip = t; }, bench: () => { const t0 = performance.now(); for (let i = 0; i < 3; i++) chunk(900 + i); return (performance.now() - t0) / 3; }, st: () => ({ S, R, P, ents, cam, lock, segs, SWD, inp }), press, pick, startGame, inp, toBoss: () => { const sg = getSeg(R.k); sg.ar.slice(0, 3).forEach(a => a.done = true); ents = []; lock = null; P.x = sg.ar[3].x + 60; cam = P.x - 100; }, warp: x => { P.x = x; cam = Math.max(0, x - W * .38); }, clear: n => { for (let k = 0; k < n; k++) { const sg = getSeg(k); sg.ar.forEach(a => a.done = true); sg.camp.used = true; } ents = []; lock = null; }, cy: () => camY, setY: y => { P.y = y; camY = camYFor(y); } };
+window.__cg = { zs: () => ZS, qjs: () => QJ, qjm: () => qjMarks(), tp: (x, y) => { P.x = x; P.y = y; cam = Math.max(0, x - W * .38); R.k = Math.floor(x / SEG); R.rk = R.k; }, town: () => enterTown('play'), kill: e => killE(e), camp: () => openCamp(true), w2s: (x, y) => w2s(x, y), gearInit: () => gearInit(), gain: n => gainXp(n), seg: k => getSeg(k), meta: () => meta, sfxn: () => Object.fromEntries(Object.entries(SFXB).filter(([k]) => k !== "_l").map(([k, v]) => [k, v.filter(Boolean).length])), sfx: (k) => sfx(k), cloud: () => CLOUD, save: () => saveMeta(), mk: (t, x, y) => mk(t, x, y), SEG: () => SEG, introAt: t => { introT = t; introBlip = t; }, bench: () => { const t0 = performance.now(); for (let i = 0; i < 3; i++) chunk(900 + i); return (performance.now() - t0) / 3; }, st: () => ({ S, R, P, ents, cam, lock, segs, SWD, inp }), press, pick, startGame, inp, toBoss: () => { const sg = getSeg(R.k); sg.ar.slice(0, 3).forEach(a => a.done = true); ents = []; lock = null; P.x = sg.ar[3].x + 60; cam = P.x - 100; }, warp: x => { P.x = x; cam = Math.max(0, x - W * .38); }, clear: n => { for (let k = 0; k < n; k++) { const sg = getSeg(k); sg.ar.forEach(a => a.done = true); sg.camp.used = true; } ents = []; lock = null; }, cy: () => camY, setY: y => { P.y = y; camY = camYFor(y); } };
 start();
 }
 </script>
