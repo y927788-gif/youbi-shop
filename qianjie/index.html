@@ -614,7 +614,7 @@ function cloudPush() {   // 最多 20 秒傳一次（伺服器每小時 120 次�
 document.addEventListener('visibilitychange', () => { if (document.hidden && CLOUD.tm) cloudSend(); else if (!document.hidden) checkUpdate(); });
 // 版本檢查：加到主畫面的網頁 App 回到前景時不會重新載入，會一直卡在舊版。打包時寫 version.txt，回到前景時比對；
 // 在標題畫面就直接換新版，遊戲中跳一顆「有新版本」讓玩家自己選時機（存檔都在 localStorage，不會掉）
-const BUILD = '22c52f0edb';
+const BUILD = '7fc8b46a7f';
 let updAt = 0;
 async function checkUpdate() {
   if (!/^https?:$/.test(location.protocol) || !/\/qianjie\/?$/.test(location.pathname) || Date.now() - updAt < 30000) return; updAt = Date.now();
@@ -884,7 +884,7 @@ function killE(e) {
   // 慢動作和對焦只給「最後一隻」和魔王；中間陸續倒下的不再一隻一隻停頓（怪多時才不會卡卡的）
   const last = e.boss || (!ents.some(x => x !== e && x.hp > 0) && (!lock || !lock.q || !lock.q.length));
   if (last) { slowT = e.boss ? .55 : .22; focusOn(e.x, e.y, e.boss ? 1.42 : 1.22, e.boss ? 1.6 : .5); } kickX *= 1.3; kickY *= 1.3;
-  if (e.boss && e.world === 5 && !meta.town) { meta.town = 1; meta.townPend = 1; tPendAt = clock + 2.6; saveMeta(); }   // 打完第六個世界：據點開放，等戰鬥收尾後帶進城（townPending）
+  if (e.boss && e.world === 5) { if (!meta.town) meta.town = 1; meta.townPend = 1; tPendAt = clock + 2.6; saveMeta(); }   // 每輪打完第六個世界都經過雲階城   // 打完第六個世界：據點開放，等戰鬥收尾後帶進城（townPending）
   if (e.boss) { chime([392,494,587,784,988]);shots=shots.filter(s=>s.p);shake = .5; stop = .18; ring(e.x, e.y, '#ffffff', 70); R.bt = 1.1; }
 }
 
@@ -1000,15 +1000,14 @@ const TBLD = [
 ];
 const FOUNT = { x: 560, y: 106 };
 let TS = null;   // 進城前的狀態（出城時還原）
+function cycleName(k) { const c = Math.floor(k / 6); return (k % 6 === 0 && c > 0 ? '第' + '一二三四五六七八九十'[Math.min(9, c)] + '輪・' : '下一站・') + realm(k).n; }   // 第六個世界之後是「第二輪・鄉間草原」
 function townOn() { townRetro(); return !!meta.town; }
 // 補開放：更新前就打過第六個魔王的存檔（最遠紀錄超過第六個世界、或人已經在第二輪），直接開放並排隊帶進城
 function townRetro() { if (meta.town) return; if ((meta.best || 0) >= Math.floor(6 * SEG / 16) || (R && R.k >= 6)) { meta.town = 1; meta.townPend = 1; tPendAt = clock + 1.5; saveMeta(); } }
 let tPendAt = 0;
 function townPending() {   // 開放後等「安全的時機」（沒有活著的怪、沒有在轉場或放技能）才自動帶進城；在營火就讓「雲階城」鈕發亮
   if (!meta.townPend || clock < tPendAt) return;
-  if (S === 'station') { $('#campTown').classList.add('hot'); return; }
-  if (S !== 'play' || lock || trBusy() || P.skT > 0 || P.thT > 0 || ents.some(e => e.hp > 0 && Math.abs(e.x - P.x) < W)) return;
-  meta.townPend = 0; saveMeta(); banner('雲階城・開放'); setTimeout(() => { if (S === 'play' && !lock) enterTown('play'); else meta.townPend = 1; }, 1500);
+  if (S === 'station') { $('#campTown').classList.add('hot'); return; }   // 營火：「雲階城」鈕發亮；按「出發」也會先走進雲階城（leaveCamp）
 }
 function tWalk(x, y) {   // 可走範圍：廣場、橋、門前小島
   if (x < 16 || x > TWN.W - 16) return false;
@@ -1036,7 +1035,7 @@ function leaveTown() {
     document.body.classList.remove('intown'); $('#campBtn').hidden = true;
     const t = TS || {}; P.x = t.x; P.y = t.y; cam = t.cam; camY = t.camY; P.face = t.face || 1; P.vx = P.vy = 0;
     ents = t.ents || []; shots = t.shots || []; drops = t.drops || []; lock = t.lock || null; fx = []; TS = null;
-    if (t.from === 'camp') { S = 'play'; openCamp(true); } else { S = 'play'; show(null); }
+    if (t.from === 'camp') { S = 'play'; openCamp(true); } else { S = 'play'; show(null); if (t.from === 'road') { for (let i = 0; i < 12; i++) fx.push({ k: 'dust', x: P.x, y: P.y, vx: rr(-90, 90), vy: rr(-24, 10), t: 0, l: rr(.35, .6) }); setTimeout(() => banner(cycleName(R.k + 1)), 900); } }
   } });
 }
 const TWNS = { t: 0, near: null, panel: null, step: 0 };
@@ -3999,7 +3998,7 @@ function campTab(t) {
   if (t === 'up') renderUps(); if (t === 'sk') { renderSkills(); if (skOn()) { meta.skTab = 1; $('#skDot').hidden = true; } } if (t === 'eq') renderWeps();
 }
 function renderCampSide() {
-  $('#campTown').hidden = !townOn();
+  $('#campTown').hidden = !townOn(); $('#campTown').classList.toggle('hot', !!meta.townPend);
   $('#cName').textContent = meta.name || (meta.ch === 'f' ? '小悠' : '阿哲'); $('#cLv').textContent = 'LV' + (meta.lv || 1);
   const need = xpNeed(meta.lv || 1); $('#cXp').style.width = (100 * (meta.xp || 0) / need) + '%'; $('#cXpT').textContent = (meta.xp || 0) + ' / ' + need; setEmb();
   $('#skDot').hidden = !(skOn() && !meta.skTab);
@@ -4037,10 +4036,12 @@ function openCamp(arrive){   // 營火：休息回滿、存檔；修煉（生命
 }
 function campUI(k){$('#fireTitle').textContent='營火・'+realm(k).n;renderCampSide();renderWeps();show('station');requestAnimationFrame(()=>campTab(skOn()&&!meta.skTab?'sk':'up'));campLoop();}
 function leaveCamp(){
-  if(S!=='station'||trBusy())return;const st=$('#station');st.classList.add('leaving');sfx('dash',.35,1.4);
+  if(S!=='station'||trBusy())return;
+  if(meta.townPend&&townOn()){meta.townPend=0;saveMeta();$('#campTown').classList.remove('hot');$('#station').classList.add('leaving');banner('雲階城');enterTown('road');return;}   // 第六個世界之後：營火出發的路直接通到雲階城，不會直接接回草原
+  const st=$('#station');st.classList.add('leaving');sfx('dash',.35,1.4);
   const [x,y]=w2s(P.x,P.y-18);
   trans({k:'iris',x,y,tin:.3,hold:.04,tout:.62,mid(){st.classList.remove('leaving');st.hidden=true;S='play';show(null);for(let i=0;i<12;i++)fx.push({k:'dust',x:P.x,y:P.y,vx:rr(-90,90),vy:rr(-24,10),t:0,l:rr(.35,.6)});ring(P.x,P.y,'#ffd27a',40);},
-    end(){if(S==='play')banner('下一站・'+realm(R.k+1).n);}});
+    end(){if(S==='play')banner(cycleName(R.k+1));}});
 }
 function die() {
   S = 'dead';clearInputs();
@@ -4622,7 +4623,7 @@ function start(data) {
     requestAnimationFrame(t => { prev = t; requestAnimationFrame(frame); });
   }).catch(() => { $('#load').textContent = '素材載入失敗，請重新整理'; });
 }
-window.__cg = { town: () => enterTown('play'), kill: e => killE(e), w2s: (x, y) => w2s(x, y), gearInit: () => gearInit(), gain: n => gainXp(n), seg: k => getSeg(k), meta: () => meta, sfxn: () => Object.fromEntries(Object.entries(SFXB).filter(([k]) => k !== "_l").map(([k, v]) => [k, v.filter(Boolean).length])), sfx: (k) => sfx(k), cloud: () => CLOUD, save: () => saveMeta(), mk: (t, x, y) => mk(t, x, y), SEG: () => SEG, introAt: t => { introT = t; introBlip = t; }, bench: () => { const t0 = performance.now(); for (let i = 0; i < 3; i++) chunk(900 + i); return (performance.now() - t0) / 3; }, st: () => ({ S, R, P, ents, cam, lock, segs, SWD, inp }), press, pick, startGame, inp, toBoss: () => { const sg = getSeg(R.k); sg.ar.slice(0, 3).forEach(a => a.done = true); ents = []; lock = null; P.x = sg.ar[3].x + 60; cam = P.x - 100; }, warp: x => { P.x = x; cam = Math.max(0, x - W * .38); }, clear: n => { for (let k = 0; k < n; k++) { const sg = getSeg(k); sg.ar.forEach(a => a.done = true); sg.camp.used = true; } ents = []; lock = null; }, cy: () => camY, setY: y => { P.y = y; camY = camYFor(y); } };
+window.__cg = { town: () => enterTown('play'), kill: e => killE(e), camp: () => openCamp(true), w2s: (x, y) => w2s(x, y), gearInit: () => gearInit(), gain: n => gainXp(n), seg: k => getSeg(k), meta: () => meta, sfxn: () => Object.fromEntries(Object.entries(SFXB).filter(([k]) => k !== "_l").map(([k, v]) => [k, v.filter(Boolean).length])), sfx: (k) => sfx(k), cloud: () => CLOUD, save: () => saveMeta(), mk: (t, x, y) => mk(t, x, y), SEG: () => SEG, introAt: t => { introT = t; introBlip = t; }, bench: () => { const t0 = performance.now(); for (let i = 0; i < 3; i++) chunk(900 + i); return (performance.now() - t0) / 3; }, st: () => ({ S, R, P, ents, cam, lock, segs, SWD, inp }), press, pick, startGame, inp, toBoss: () => { const sg = getSeg(R.k); sg.ar.slice(0, 3).forEach(a => a.done = true); ents = []; lock = null; P.x = sg.ar[3].x + 60; cam = P.x - 100; }, warp: x => { P.x = x; cam = Math.max(0, x - W * .38); }, clear: n => { for (let k = 0; k < n; k++) { const sg = getSeg(k); sg.ar.forEach(a => a.done = true); sg.camp.used = true; } ents = []; lock = null; }, cy: () => camY, setY: y => { P.y = y; camY = camYFor(y); } };
 start();
 }
 </script>
