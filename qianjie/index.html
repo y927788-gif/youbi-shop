@@ -614,7 +614,7 @@ function cloudPush() {   // 最多 20 秒傳一次（伺服器每小時 120 次�
 document.addEventListener('visibilitychange', () => { if (document.hidden && CLOUD.tm) cloudSend(); else if (!document.hidden) checkUpdate(); });
 // 版本檢查：加到主畫面的網頁 App 回到前景時不會重新載入，會一直卡在舊版。打包時寫 version.txt，回到前景時比對；
 // 在標題畫面就直接換新版，遊戲中跳一顆「有新版本」讓玩家自己選時機（存檔都在 localStorage，不會掉）
-const BUILD = '7fc8b46a7f';
+const BUILD = '5d1e942d21';
 let updAt = 0;
 async function checkUpdate() {
   if (!/^https?:$/.test(location.protocol) || !/\/qianjie\/?$/.test(location.pathname) || Date.now() - updAt < 30000) return; updAt = Date.now();
@@ -1219,6 +1219,9 @@ function drawTown(dt) {
   [300, 780, 1200].forEach((wx, i) => { const X = sxd(wx, TWN.FY + 8); if (X < -20 || X > CW + 20) return; const Y0 = yf + 14, L = 60;   // 排水口的瀑布落到下一層
     for (let y = 0; y < L; y++) { const a = Math.max(0, 1 - y / L); ctx.globalAlpha = a * .9; ctx.fillStyle = '#cfe6f2'; ctx.fillRect(X - 4, Y0 + y, 8, 1); ctx.fillStyle = '#eef8fc'; ctx.fillRect(X - 2, Y0 + y, 2, 1); if (((y + Math.floor(t * 70) + i * 13) % 9) < 2) { ctx.fillStyle = '#ffffff'; ctx.fillRect(X - 3 + ((y * 7 + i) % 5), Y0 + y, 2, 1); } }
     ctx.globalAlpha = 1; ctx.fillStyle = '#6b5c45'; ctx.fillRect(X - 6, Y0 - 3, 12, 4); ctx.fillStyle = '#3e3428'; ctx.fillRect(X - 5, Y0, 10, 1); });
+  { const yw0 = TWN.BRY0 - 3, y0 = sy(yw0), b0 = sxd(TWN.BR0, yw0), e0 = sxd(TWN.BR1, yw0);   // 橋的後欄：在主角後面（以前畫在最上層，會穿過角色）
+    ctx.fillStyle = '#ddcfb1'; ctx.fillRect(b0, y0 - 3, e0 - b0, 3); ctx.fillStyle = '#a29270'; ctx.fillRect(b0, y0, e0 - b0, 1);
+    for (let x = TWN.BR0 + 6; x < TWN.BR1; x += 14) { ctx.fillStyle = '#c3b391'; ctx.fillRect(sxd(x, yw0), y0 - 6, 3, 6); } }
   // 5. 依 y 排序
   const list = [];
   TBLD.forEach(b => { const im = b.img && I(b.img.slice(5)); if (!im) return; const d = EXD[b.id] || 0, base = b.id === 'gate' ? TWN.IY0 - 4 : TWN.BY; list.push({ y: base, f: () => {
@@ -1245,9 +1248,9 @@ function drawTown(dt) {
   if (TWNS.near) { const b = TWNS.near, im = b.img && I(b.img.slice(5)); nameTag(b, b.floor ? sxd(FOUNT.x, FOUNT.y) : sxd(b.x, TWN.BY), b.floor ? sy(FOUNT.y) - 34 : sy(b.id === 'gate' ? TWN.IY0 - 4 : TWN.BY) - (im ? im.height : 40) + 6); }
   // 6. 前緣矮欄、橋欄
   railP(0, TWN.BR0 + 4, TWN.FY, yf - 6, 18); railP(TWN.BR1 - 4, TWN.W, TWN.FY, yf - 6, 18);
-  { const yw1 = TWN.BRY1 + 3, yw0 = TWN.BRY0 - 3, y1 = sy(yw1), y0 = sy(yw0); const b0 = sxd(TWN.BR0, yw0), e0 = sxd(TWN.BR1, yw0), b1 = sxd(TWN.BR0, yw1), e1 = sxd(TWN.BR1, yw1);
-    ctx.fillStyle = '#ddcfb1'; ctx.fillRect(b1, y1, e1 - b1, 3); ctx.fillRect(b0, y0 - 3, e0 - b0, 3); ctx.fillStyle = '#a29270'; ctx.fillRect(b1, y1 + 3, e1 - b1, 1); ctx.fillRect(b0, y0, e0 - b0, 1);
-    for (let x = TWN.BR0 + 6; x < TWN.BR1; x += 14) { ctx.fillStyle = '#c3b391'; ctx.fillRect(sxd(x, yw1), y1 - 3, 3, 6); ctx.fillRect(sxd(x, yw0), y0 - 6, 3, 6); } }
+  { const yw1 = TWN.BRY1 + 3, y1 = sy(yw1), b1 = sxd(TWN.BR0, yw1), e1 = sxd(TWN.BR1, yw1);   // 橋的前欄（擋在主角前面）；後欄在排序前就畫了
+    ctx.fillStyle = '#ddcfb1'; ctx.fillRect(b1, y1, e1 - b1, 3); ctx.fillStyle = '#a29270'; ctx.fillRect(b1, y1 + 3, e1 - b1, 1);
+    for (let x = TWN.BR0 + 6; x < TWN.BR1; x += 14) { ctx.fillStyle = '#c3b391'; ctx.fillRect(sxd(x, yw1), y1 - 3, 3, 6); } }
   drawFx(realm(5));
   // 7. 前景：鳥、花瓣、離鏡頭最近的枝葉和花叢、掠過的薄雲
   tbirds.forEach(b => { const X = Math.round(b.x), Y = Math.round(b.y - CY * .3), w = Math.floor(b.f) % 2; ctx.fillStyle = b.d > .75 ? '#4f5b6e' : '#7d8aa0'; ctx.fillRect(X, Y, 1, 1); ctx.fillRect(X - 2, Y - w, 2, 1); ctx.fillRect(X + 1, Y - w, 2, 1); });
