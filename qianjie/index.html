@@ -89,6 +89,7 @@ body.intown #hud{display:none!important}body.intown #pads .btn:not(#campBtn){dis
 #thud{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));display:none;justify-content:space-between;align-items:center;z-index:5;pointer-events:none}
 body.intown #thud{display:flex}
 #thud b{color:#fff7e0;font-size:15px;letter-spacing:.35em;text-shadow:0 1px 0 #3e3428,1px 0 0 #3e3428,-1px 0 0 #3e3428,0 -1px 0 #3e3428}
+@keyframes hotP{50%{filter:brightness(1.25);transform:scale(1.04)}}.ctown.hot{animation:hotP 1.1s ease-in-out infinite}
 #thud button,.ctown{pointer-events:auto;border:8px solid transparent;border-image:var(--f-btn) 4 fill/8px;background:none;color:#3a2410;font-size:14px;letter-spacing:.2em;padding:0 6px;min-height:34px}
 .tbox header{display:flex;align-items:baseline;gap:8px}.tbox header small{color:#8a6a4a}.tbox .tx{margin-left:auto;background:none;border:0;font-size:22px;color:#5b3720;line-height:1;padding:0 4px}
 .trow{display:flex;gap:10px;justify-content:space-between;padding:6px 8px;border-bottom:1px solid #cdbfa6}.trow.me{background:#f3e3bd}
@@ -613,7 +614,7 @@ function cloudPush() {   // 最多 20 秒傳一次（伺服器每小時 120 次�
 document.addEventListener('visibilitychange', () => { if (document.hidden && CLOUD.tm) cloudSend(); else if (!document.hidden) checkUpdate(); });
 // 版本檢查：加到主畫面的網頁 App 回到前景時不會重新載入，會一直卡在舊版。打包時寫 version.txt，回到前景時比對；
 // 在標題畫面就直接換新版，遊戲中跳一顆「有新版本」讓玩家自己選時機（存檔都在 localStorage，不會掉）
-const BUILD = 'f2f26319a8';
+const BUILD = '22c52f0edb';
 let updAt = 0;
 async function checkUpdate() {
   if (!/^https?:$/.test(location.protocol) || !/\/qianjie\/?$/.test(location.pathname) || Date.now() - updAt < 30000) return; updAt = Date.now();
@@ -883,7 +884,7 @@ function killE(e) {
   // 慢動作和對焦只給「最後一隻」和魔王；中間陸續倒下的不再一隻一隻停頓（怪多時才不會卡卡的）
   const last = e.boss || (!ents.some(x => x !== e && x.hp > 0) && (!lock || !lock.q || !lock.q.length));
   if (last) { slowT = e.boss ? .55 : .22; focusOn(e.x, e.y, e.boss ? 1.42 : 1.22, e.boss ? 1.6 : .5); } kickX *= 1.3; kickY *= 1.3;
-  if (e.boss && e.world === 5 && !meta.town) { meta.town = 1; saveMeta(); setTimeout(() => { if (S === 'play') { banner('雲階城・開放'); setTimeout(() => { if (S === 'play' && !lock) enterTown('play'); }, 1600); } }, 2600); }   // 打完第六個世界：據點開放、直接帶進城
+  if (e.boss && e.world === 5 && !meta.town) { meta.town = 1; meta.townPend = 1; tPendAt = clock + 2.6; saveMeta(); }   // 打完第六個世界：據點開放，等戰鬥收尾後帶進城（townPending）
   if (e.boss) { chime([392,494,587,784,988]);shots=shots.filter(s=>s.p);shake = .5; stop = .18; ring(e.x, e.y, '#ffffff', 70); R.bt = 1.1; }
 }
 
@@ -999,7 +1000,16 @@ const TBLD = [
 ];
 const FOUNT = { x: 560, y: 106 };
 let TS = null;   // 進城前的狀態（出城時還原）
-function townOn() { return !!meta.town; }
+function townOn() { townRetro(); return !!meta.town; }
+// 補開放：更新前就打過第六個魔王的存檔（最遠紀錄超過第六個世界、或人已經在第二輪），直接開放並排隊帶進城
+function townRetro() { if (meta.town) return; if ((meta.best || 0) >= Math.floor(6 * SEG / 16) || (R && R.k >= 6)) { meta.town = 1; meta.townPend = 1; tPendAt = clock + 1.5; saveMeta(); } }
+let tPendAt = 0;
+function townPending() {   // 開放後等「安全的時機」（沒有活著的怪、沒有在轉場或放技能）才自動帶進城；在營火就讓「雲階城」鈕發亮
+  if (!meta.townPend || clock < tPendAt) return;
+  if (S === 'station') { $('#campTown').classList.add('hot'); return; }
+  if (S !== 'play' || lock || trBusy() || P.skT > 0 || P.thT > 0 || ents.some(e => e.hp > 0 && Math.abs(e.x - P.x) < W)) return;
+  meta.townPend = 0; saveMeta(); banner('雲階城・開放'); setTimeout(() => { if (S === 'play' && !lock) enterTown('play'); else meta.townPend = 1; }, 1500);
+}
 function tWalk(x, y) {   // 可走範圍：廣場、橋、門前小島
   if (x < 16 || x > TWN.W - 16) return false;
   if (x > TWN.BR0 && x < TWN.BR1) return y >= TWN.BRY0 && y <= TWN.BRY1;
@@ -4103,6 +4113,7 @@ function titleStats() {
   updateSoundLabel();$('#start').textContent='啟程';$('#tStat').hidden=!meta.runs;
  $('#tBest').textContent = 'BEST ' + meta.best + 'M'; $('#tEmb').textContent = '✦ ' + meta.emb; $('#tRuns').textContent = 'RUN ' + meta.runs; }
 function hud() {
+  townRetro(); townPending();
   if (!P) return;
   const boss=ents.find(e=>e.boss);
   $('.mid').hidden=!!boss;$('#bossHud').hidden=!boss;
@@ -4543,7 +4554,7 @@ $('#pause').onclick = togglePause;
   $('#fs').onclick = () => { try { if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else { const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (r && r.then) r.then(() => { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch (e) {} }).catch(() => {}); } } catch (e) {} }; }
 $('#resume').onclick = togglePause;
 $('#tLeave').onclick = leaveTown; $('#tpX').onclick = closeTownPanel; $('#tpanel').onclick = e => { if (e.target.id === 'tpanel') closeTownPanel(); };
-$('#campTown').onclick = () => { if (S !== 'station' || trBusy()) return; $('#station').classList.add('leaving'); enterTown('camp'); };
+$('#campTown').onclick = () => { if (S !== 'station' || trBusy()) return; meta.townPend = 0; $('#campTown').classList.remove('hot'); $('#station').classList.add('leaving'); enterTown('camp'); };
 $('#tpBody').addEventListener('click', e => {
   if (e.target.id === 'tmark') { const w = [...document.querySelectorAll('.tph select')].map(s => s.value).join(''); meta.tmarks = (meta.tmarks || []).filter(m => Math.hypot(m.x - P.x, m.y - P.y) > 12).slice(-11); meta.tmarks.push({ x: Math.round(P.x), y: Math.round(P.y), w, likes: 0 }); saveMeta(); closeTownPanel(); chime([523, 659, 784]); ring(P.x, P.y, '#f3d27e', 18); }
 });
